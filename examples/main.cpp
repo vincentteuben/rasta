@@ -33,6 +33,11 @@ private:
 int main()
 {
     ExampleDisplay display;
+    // Optional bulk operations work even without hardware overrides.
+    display.clear(0);
+    display.fill_rect(0, 0, 2, 2, 0x112233);
+    display.fill_span(0, 2, 3, 0xFFFFFF);
+
     Rasta gfx(display);
     gfx.set_pixel(1, 1, 0x112233);
     const auto* p = static_cast<const uint8_t*>(display.pixels());

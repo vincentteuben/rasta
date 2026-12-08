@@ -47,6 +47,12 @@ Native pixel values:
 - RGB888: 0xRRGGBB.
 - RGBA8888: 0xRRGGBBAA, straight alpha.
 
+### Hardware Acceleration Interface
+
+Drivers may override `Display::fill_span(x,y,w,color)`, `Display::fill_rect(x,y,w,h,color)` and `Display::clear(color)` for burst writes, DMA or other hardware acceleration. Default implementations fall back from clear to rectangle to horizontal span to set_pixel, so existing display implementations remain source-compatible. Rebuild consumers of the changed virtual interface.
+
+Bulk operations receive in-bounds coordinates and positive pixel counts; Rasta clips before delegating. Like set_pixel, they replace pixels in the native format, including alpha. Overrides must preserve framebuffer/readback coherence and drawing order. Rasta delegates clear, filled rectangles and horizontal rectangle edges; other rasterizers are unchanged.
+
 ## Graphics primitives
 
 All public coordinates and radii are integers. Colors use the native display format.

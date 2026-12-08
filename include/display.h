@@ -34,6 +34,27 @@ public:
     // Row-major, tightly packed, MSB first, multi-byte pixels big endian.
     virtual const void* pixels() const = 0;
 
+    // Hardware Acceleration Interface
+    // Coordinates and positive sizes are clipped by the caller.
+    // All operations replace pixels in the native format.
+    virtual void fill_span(int x, int y, int w, uint32_t color)
+    {
+        for (int i = 0; i < w; ++i)
+            set_pixel(x + i, y, color);
+    }
+
+    virtual void fill_rect(int x, int y, int w, int h, uint32_t color)
+    {
+        if (w <= 0 || h <= 0) return;
+        for (int i = 0; i < h; ++i)
+            fill_span(x, y + i, w, color);
+    }
+
+    virtual void clear(uint32_t color)
+    {
+        fill_rect(0, 0, get_resolution_x(), get_resolution_y(), color);
+    }
+
 private:
     const int res_x_;
     const int res_y_;

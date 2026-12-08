@@ -144,8 +144,8 @@ void span(Display& display, Coord x0, Coord x1, Coord y, uint32_t color)
     if (y < 0 || y >= display.get_resolution_y()) return;
     x0 = std::max<Coord>(0, x0);
     x1 = std::min<Coord>(Coord(display.get_resolution_x()) - 1, x1);
-    for (Coord x = x0; x <= x1; ++x)
-        display.set_pixel(int(x), int(y), color);
+    if (x0 <= x1)
+        display.fill_span(int(x0), int(y), int(x1 - x0 + 1), color);
 }
 
 void covered_pixel(Display& display, int x, int y, uint32_t color, unsigned coverage)
@@ -233,7 +233,7 @@ double edge(int ax, int ay, int bx, int by, int x, int y)
 
 void Rasta::clear(uint32_t color)
 {
-    fill_rect(0, 0, display_.get_resolution_x(), display_.get_resolution_y(), color);
+    display_.clear(color);
 }
 
 void Rasta::rect(int x, int y, int w, int h, uint32_t color)
@@ -257,11 +257,12 @@ void Rasta::rect(int x, int y, int w, int h, uint32_t color)
 void Rasta::fill_rect(int x, int y, int w, int h, uint32_t color)
 {
     if (w <= 0 || h <= 0) return;
-    const Coord right = Coord(x) + w - 1;
-    const Coord first = std::max<Coord>(0, y);
-    const Coord last = std::min<Coord>(Coord(display_.get_resolution_y()) - 1, Coord(y) + h - 1);
-    for (Coord yy = first; yy <= last; ++yy)
-        span(display_, x, right, yy, color);
+    const Coord left = std::max<Coord>(0, x);
+    const Coord top = std::max<Coord>(0, y);
+    const Coord right = std::min<Coord>(display_.get_resolution_x(), Coord(x) + w);
+    const Coord bottom = std::min<Coord>(display_.get_resolution_y(), Coord(y) + h);
+    if (left < right && top < bottom)
+        display_.fill_rect(int(left), int(top), int(right - left), int(bottom - top), color);
 }
 
 void Rasta::circle(int x, int y, int r, uint32_t color)

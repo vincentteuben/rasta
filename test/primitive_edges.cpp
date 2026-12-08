@@ -70,3 +70,54 @@ TEST(Primitives, antialias_blends_existing_color)
     EXPECT_EQ(0x0000FFFFu, display.get_pixel(0, 0));
     EXPECT_FALSE(display.invalid);
 }
+
+TEST(Primitives, hardware_acceleration_interface)
+{
+    class AcceleratedDisplay : public MemoryDisplay
+    {
+    public:
+        AcceleratedDisplay() : MemoryDisplay(5, 4, PixelFormat::RGBA8888) {}
+        int clears = 0, rectangles = 0, spans = 0;
+
+        void clear(uint32_t color) override
+        {
+            ++clears;
+            Display::clear(color);
+        }
+        void fill_rect(int x, int y, int w, int h, uint32_t color) override
+        {
+            ++rectangles;
+            EXPECT_TRUE(x >= 0 && y >= 0 && w > 0 && h > 0);
+            EXPECT_TRUE(x + w <= get_resolution_x() && y + h <= get_resolution_y());
+            Display::fill_rect(x, y, w, h, color);
+        }
+        void fill_span(int x, int y, int w, uint32_t color) override
+        {
+            ++spans;
+            EXPECT_TRUE(x >= 0 && y >= 0 && w > 0);
+            EXPECT_TRUE(x + w <= get_resolution_x() && y < get_resolution_y());
+            Display::fill_span(x, y, w, color);
+        }
+    } display;
+    Rasta gfx(display);
+    gfx.clear(0x12345678);
+    EXPECT_EQ(1, display.clears);
+    EXPECT_EQ(1, display.rectangles);
+    EXPECT_EQ(4, display.spans);
+    gfx.fill_rect(-2, 1, 5, 8, 0xABCDEF12);
+    EXPECT_EQ(2, display.rectangles);
+    EXPECT_EQ(7, display.spans);
+    gfx.fill_rect(8, 8, 2, 2, 0);
+    gfx.fill_rect(0, 0, 0, 2, 0);
+    EXPECT_EQ(2, display.rectangles);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 5; ++x)
+            EXPECT_EQ(y >= 1 && x < 3 ? 0xABCDEF12u : 0x12345678u,
+                      display.get_pixel(x, y));
+    gfx.rect(-1, 0, 4, 3, 0xFFFFFFFF);
+    EXPECT_EQ(9, display.spans);
+    EXPECT_EQ(0xFFFFFFFFu, display.get_pixel(0, 0));
+    EXPECT_EQ(0xFFFFFFFFu, display.get_pixel(2, 1));
+    EXPECT_EQ(0xABCDEF12u, display.get_pixel(1, 1));
+    EXPECT_FALSE(display.invalid);
+}
