@@ -1,3 +1,5 @@
+![RASTA crown — RGBA8888 acceptance render](test/RGBA8888/acceptance.png)
+
 # RASTA
 
 One pixel. One love. Any display.
