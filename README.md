@@ -74,10 +74,10 @@ The memory display and PNG helper are test-only. Production display backends are
 
 Every pixel-format suite has two additional headless GoogleTests:
 
-- `acceptance`: one 192x144 reference image (`test/<format>/acceptance.png`) with all 12 primitives arranged in a 4x3 grid of 48x48 tiles. RGB uses green, yellow and red; grayscale uses white. The entire buffer is dirtied before clear. Reference images are generated independently from the renderer using geometric masks and 8x8 coverage, then compared pixel by pixel.
+- `acceptance`: a 512x512 crown logo (`test/<format>/acceptance.png`), drawn using only `clear`, `fill_triangle` and `fill_circle_aa`, plus the original 192x144 all-primitive grid (`test/<format>/primitive_grid.png`) covering all 12 primitives. The crown body is tessellated into triangles and the three colored jewels use native colors (luminance-quantized on grayscale displays). Its reference is independently computed from the polygon and circle coverage; the grid references are unchanged. Both are compared pixel by pixel.
 - `performance`: each of the 12 public drawing functions is called for approximately one second on a 64x64 MemoryDisplay. Fixed geometry and alternating native black/white colors are used; allocation, initial clear, printing and PNG handling are outside the timed interval. Counts include loop and timer overhead; batching reduces timer overhead for cheap operations. There are no machine-dependent minimum performance thresholds.
 
-Acceptance tiles, left to right:
+Original primitive-grid tiles, left to right:
 
 | Row | 1 | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- |

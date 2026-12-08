@@ -1,7 +1,9 @@
 #include "acceptance_scene.h"
+#include "crown_scene.h"
 
 TEST(BPP4, acceptance)
 {
-    acceptance_scene(Display::PixelFormat::BPP4, "BPP4/acceptance.png",
-                     0, 0xF, 0xF, 0xF, 0xF);
+    crown_acceptance(Display::PixelFormat::BPP4, "BPP4/acceptance.png");
+    acceptance_scene(Display::PixelFormat::BPP4, "BPP4/primitive_grid.png",
+                     0, 15, 15, 15, 15);
 }
