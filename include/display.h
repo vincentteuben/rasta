@@ -29,6 +29,8 @@ public:
 
     // Native pixel value; the display owns clipping and storage.
     virtual void set_pixel(int x, int y, uint32_t color) = 0;
+    // Returns the native pixel value, or zero outside the display.
+    virtual uint32_t get_pixel(int x, int y) const = 0;
     // Row-major, tightly packed, MSB first, multi-byte pixels big endian.
     virtual const void* pixels() const = 0;
 

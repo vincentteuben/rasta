@@ -16,6 +16,14 @@ public:
         p[2] = uint8_t(color);
     }
 
+    uint32_t get_pixel(int x, int y) const override
+    {
+        if (x < 0 || y < 0 || x >= get_resolution_x() || y >= get_resolution_y())
+            return 0;
+        const auto* p = buffer_ + (y * get_resolution_x() + x) * 3;
+        return (uint32_t(p[0]) << 16) | (uint32_t(p[1]) << 8) | p[2];
+    }
+
     const void* pixels() const override { return buffer_; }
 
 private:
@@ -31,5 +39,6 @@ int main()
     std::printf("Pixel (1, 1): %02X%02X%02X\n",
                 unsigned(p[12]), unsigned(p[13]), unsigned(p[14]));
     gfx.line(0, 0, 2, 2, 0xFFFFFF);
+    gfx.line_aa(0, 0, 2, 1, 0xFFFFFF);
     return 0;
 }

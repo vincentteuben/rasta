@@ -20,14 +20,14 @@ Run the example: `./build/example` (Linux/macOS) or `build/Release/example.exe` 
 
 ## Contract
 
-Implement `Display::set_pixel()` and `Display::pixels()`, and pass a display by reference to Rasta.
+Implement `Display::set_pixel()`, `Display::get_pixel()` and `Display::pixels()`, and pass a display by reference to Rasta.
 
 ```cpp
 Rasta gfx(display);
 gfx.set_pixel(1, 1, 0x112233); // RGB888
 ```
 
-The display has immutable positive resolution and pixel format. Coordinates are zero-based, origin top left. The display must outlive Rasta and owns its framebuffer and clipping. Rasta forwards native pixel values unchanged and does not allocate or access a framebuffer.
+The display has immutable positive resolution and pixel format. Coordinates are zero-based, origin top left. The display must outlive Rasta and owns its framebuffer and clipping. Rasta uses native pixel values and never allocates or directly accesses a framebuffer. `get_pixel()` returns the native pixel value, or zero out of bounds.
 
 Framebuffer layout: row-major, tightly packed across rows (no row padding). Sub-byte samples are MSB first. Multi-byte pixels store the most significant byte first, including RGB565. The buffer must remain readable for the display lifetime; its contents may change when drawing. Its minimum size in bytes is ceil(width * height * bpp / 8).
 
@@ -42,5 +42,7 @@ Native pixel values:
 Each format has a separate GoogleTest suite and a 3x3 PNG reference in `test/<format>/set_pixel.png`. The RGB888 reference is unchanged. The shared memory display starts at zero (transparent black for RGBA8888, black otherwise). The comparison helper decodes the native buffer to RGBA and compares every pixel, including alpha. RGB565 expands channels by bit replication; grayscale scales linearly to 0..255.
 
 Each format also has a `line` test that draws four white lines on an opaque black 64x64 canvas and compares all pixels with `test/<format>/line.png`. RGBA8888 initializes the background to opaque black before drawing. PNG stores RGB565 references as decoded RGB888. `line()` uses integer Bresenham rasterization with inclusive endpoints and forwards native colors to the display. Clipping remains the display's responsibility.
+
+Each format also has a `line_aa` test with its own 64x64 reference PNG. `line_aa(int x1, int y1, int x2, int y2, uint32_t color)` renders a one-pixel-wide round-capped line using 8x8 coverage samples and clips to the display before reading or writing. It blends directly in native channel precision (straight-alpha source-over for RGBA8888). BPP1 rounds to black or white. The existing `line()` and its references remain unchanged. The public coordinates are integers; subpixel coverage is internal. No gamma correction is performed.
 
 The memory display and PNG helper are test-only. Production display backends are not implemented yet.
