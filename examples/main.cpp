@@ -4,11 +4,22 @@
 class ExampleDisplay : public Display
 {
 public:
-    void set_pixel(int x, int y, std::uint32_t color) override
+    ExampleDisplay() : Display(3, 3, PixelFormat::RGB888) {}
+
+    void set_pixel(int x, int y, uint32_t color) override
     {
-        std::printf("Pixel (%d, %d): %06lX\n", x, y,
-                    static_cast<unsigned long>(color));
+        if (x < 0 || y < 0 || x >= get_resolution_x() || y >= get_resolution_y())
+            return;
+        auto* p = buffer_ + (y * get_resolution_x() + x) * 3;
+        p[0] = uint8_t(color >> 16);
+        p[1] = uint8_t(color >> 8);
+        p[2] = uint8_t(color);
     }
+
+    const void* pixels() const override { return buffer_; }
+
+private:
+    uint8_t buffer_[27] = {};
 };
 
 int main()
@@ -16,5 +27,8 @@ int main()
     ExampleDisplay display;
     Rasta gfx(display);
     gfx.set_pixel(1, 1, 0x112233);
+    const auto* p = static_cast<const uint8_t*>(display.pixels());
+    std::printf("Pixel (1, 1): %02X%02X%02X\n",
+                unsigned(p[12]), unsigned(p[13]), unsigned(p[14]));
     return 0;
 }

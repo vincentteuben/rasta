@@ -20,15 +20,25 @@ Run the example: `./build/example` (Linux/macOS) or `build/Release/example.exe` 
 
 ## Contract
 
-Implement `Display::set_pixel(int x, int y, std::uint32_t color)` and pass the display by reference to `Rasta`.
+Implement `Display::set_pixel()` and `Display::pixels()`, and pass a display by reference to Rasta.
 
 ```cpp
 Rasta gfx(display);
-gfx.set_pixel(1, 1, 0x112233);
+gfx.set_pixel(1, 1, 0x112233); // RGB888
 ```
 
-Coordinates are zero-based, with the origin at the top left. The color is passed unchanged; the first test uses 0xRRGGBB. The display must outlive Rasta and owns its framebuffer, bounds handling and pixel-format conversion. Rasta does not allocate or access a framebuffer.
+The display has immutable positive resolution and pixel format. Coordinates are zero-based, origin top left. The display must outlive Rasta and owns its framebuffer and clipping. Rasta forwards native pixel values unchanged and does not allocate or access a framebuffer.
 
-The GoogleTest case `RGB888.set_pixel` uses a black 3x3 RGB framebuffer and compares every pixel with the decoded RGB image in `test/RGB888/set_pixel.png`. Only the test executable links to GoogleTest and libpng. All test configuration lives in `test/CMakeLists.txt`.
+Framebuffer layout: row-major, tightly packed across rows (no row padding). Sub-byte samples are MSB first. Multi-byte pixels store the most significant byte first, including RGB565. The buffer must remain readable for the display lifetime; its contents may change when drawing. Its minimum size in bytes is ceil(width * height * bpp / 8).
 
-1 BPP, 4 BPP, RGB565 and 32-bit display backends are future work. No pixel-format conversion or other drawing primitives are implemented yet.
+Native pixel values:
+- BPP1/BPP2/BPP4/BPP8: unsigned grayscale samples (0 through 2^bpp - 1).
+- RGB565: packed 5/6/5-bit RGB (16-bit value).
+- RGB888: 0xRRGGBB.
+- RGBA8888: 0xRRGGBBAA, straight alpha.
+
+## Tests
+
+Each format has a separate GoogleTest suite and a 3x3 PNG reference in `test/<format>/set_pixel.png`. The RGB888 reference is unchanged. The shared memory display starts at zero (transparent black for RGBA8888, black otherwise). The comparison helper decodes the native buffer to RGBA and compares every pixel, including alpha. RGB565 expands channels by bit replication; grayscale scales linearly to 0..255.
+
+The memory display and PNG helper are test-only. No graphics primitives beyond set_pixel or production display backends are implemented yet.
