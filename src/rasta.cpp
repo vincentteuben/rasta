@@ -59,6 +59,13 @@ uint32_t blend(Display::PixelFormat pf, uint32_t dst, uint32_t src, unsigned cov
                  | mix(dst & 255, src & 255, coverage);
         case F::RGBA8888:
         {
+            // Opaque colors need only coverage mixing, not alpha division.
+            if ((src & 255) == 255 && (dst & 255) == 255)
+                return (mix((dst >> 24) & 255, (src >> 24) & 255, coverage) << 24)
+                     | (mix((dst >> 16) & 255, (src >> 16) & 255, coverage) << 16)
+                     | (mix((dst >> 8) & 255, (src >> 8) & 255, coverage) << 8)
+                     | 255;
+
             // Straight-alpha source-over; coverage modulates source alpha.
             const uint32_t sa = (src & 255) * coverage;
             if (!sa) return dst;
@@ -104,6 +111,11 @@ void Rasta::line_aa(int x1, int y1, int x2, int y2, uint32_t color)
         if (lo > hi) continue;
         for (int y = int(lo); y <= int(hi); ++y)
         {
+            // A pixel farther than 1.25 pixels from the infinite line
+            // cannot contain any covered subsample (including the caps).
+            const double cross = (double(x) - x1) * dy - (double(y) - y1) * dx;
+            if (cross * cross > 1.5625 * length2) continue;
+
             unsigned coverage = 0;
             for (int sy = 0; sy < 8; ++sy)
                 for (int sx = 0; sx < 8; ++sx)
@@ -139,6 +151,12 @@ void span(Display& display, Coord x0, Coord x1, Coord y, uint32_t color)
 void covered_pixel(Display& display, int x, int y, uint32_t color, unsigned coverage)
 {
     if (!coverage) return;
+    if (coverage == 64 && display.get_pixel_format() == Display::PixelFormat::RGBA8888
+        && (color & 255) == 255)
+    {
+        display.set_pixel(x, y, color);
+        return;
+    }
     display.set_pixel(x, y, blend(display.get_pixel_format(),
         display.get_pixel(x, y), color, coverage));
 }
@@ -227,10 +245,12 @@ void Rasta::rect(int x, int y, int w, int h, uint32_t color)
     if (h > 1) span(display_, x, right, bottom, color);
     const Coord first = std::max<Coord>(0, Coord(y) + 1);
     const Coord last = std::min<Coord>(Coord(display_.get_resolution_y()) - 1, bottom - 1);
+    const bool left_visible = x >= 0 && x < display_.get_resolution_x();
+    const bool right_visible = w > 1 && right >= 0 && right < display_.get_resolution_x();
     for (Coord yy = first; yy <= last; ++yy)
     {
-        span(display_, x, x, yy, color);
-        if (w > 1) span(display_, right, right, yy, color);
+        if (left_visible) display_.set_pixel(x, int(yy), color);
+        if (right_visible) display_.set_pixel(int(right), int(yy), color);
     }
 }
 
