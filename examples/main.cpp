@@ -40,5 +40,14 @@ int main()
                 unsigned(p[12]), unsigned(p[13]), unsigned(p[14]));
     gfx.line(0, 0, 2, 2, 0xFFFFFF);
     gfx.line_aa(0, 0, 2, 1, 0xFFFFFF);
+    gfx.clear(0);
+    gfx.rect(0, 0, 3, 3, 0xFFFFFF);
+    gfx.fill_rect(0, 0, 2, 2, 0x112233);
+    gfx.circle(1, 1, 1, 0xFFFFFF);
+    gfx.circle_aa(1, 1, 1, 0xFFFFFF);
+    gfx.fill_circle(1, 1, 1, 0xFFFFFF);
+    gfx.fill_circle_aa(1, 1, 1, 0xFFFFFF);
+    gfx.triangle(0, 0, 2, 0, 1, 2, 0xFFFFFF);
+    gfx.fill_triangle(0, 0, 2, 0, 1, 2, 0xFFFFFF);
     return 0;
 }

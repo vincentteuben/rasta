@@ -2,27 +2,91 @@ find_package(PNG REQUIRED)
 find_package(GTest REQUIRED)
 
 add_executable(test_rasta
+    primitive_edges.cpp
     BPP1/set_pixel.cpp
     BPP1/line.cpp
     BPP1/line_aa.cpp
+    BPP1/clear.cpp
+    BPP1/rect.cpp
+    BPP1/fill_rect.cpp
+    BPP1/circle.cpp
+    BPP1/circle_aa.cpp
+    BPP1/fill_circle.cpp
+    BPP1/fill_circle_aa.cpp
+    BPP1/triangle.cpp
+    BPP1/fill_triangle.cpp
     BPP2/set_pixel.cpp
     BPP2/line.cpp
     BPP2/line_aa.cpp
+    BPP2/clear.cpp
+    BPP2/rect.cpp
+    BPP2/fill_rect.cpp
+    BPP2/circle.cpp
+    BPP2/circle_aa.cpp
+    BPP2/fill_circle.cpp
+    BPP2/fill_circle_aa.cpp
+    BPP2/triangle.cpp
+    BPP2/fill_triangle.cpp
     BPP4/set_pixel.cpp
     BPP4/line.cpp
     BPP4/line_aa.cpp
+    BPP4/clear.cpp
+    BPP4/rect.cpp
+    BPP4/fill_rect.cpp
+    BPP4/circle.cpp
+    BPP4/circle_aa.cpp
+    BPP4/fill_circle.cpp
+    BPP4/fill_circle_aa.cpp
+    BPP4/triangle.cpp
+    BPP4/fill_triangle.cpp
     BPP8/set_pixel.cpp
     BPP8/line.cpp
     BPP8/line_aa.cpp
+    BPP8/clear.cpp
+    BPP8/rect.cpp
+    BPP8/fill_rect.cpp
+    BPP8/circle.cpp
+    BPP8/circle_aa.cpp
+    BPP8/fill_circle.cpp
+    BPP8/fill_circle_aa.cpp
+    BPP8/triangle.cpp
+    BPP8/fill_triangle.cpp
     RGB565/set_pixel.cpp
     RGB565/line.cpp
     RGB565/line_aa.cpp
+    RGB565/clear.cpp
+    RGB565/rect.cpp
+    RGB565/fill_rect.cpp
+    RGB565/circle.cpp
+    RGB565/circle_aa.cpp
+    RGB565/fill_circle.cpp
+    RGB565/fill_circle_aa.cpp
+    RGB565/triangle.cpp
+    RGB565/fill_triangle.cpp
     RGB888/set_pixel.cpp
     RGB888/line.cpp
     RGB888/line_aa.cpp
+    RGB888/clear.cpp
+    RGB888/rect.cpp
+    RGB888/fill_rect.cpp
+    RGB888/circle.cpp
+    RGB888/circle_aa.cpp
+    RGB888/fill_circle.cpp
+    RGB888/fill_circle_aa.cpp
+    RGB888/triangle.cpp
+    RGB888/fill_triangle.cpp
     RGBA8888/set_pixel.cpp
     RGBA8888/line.cpp
     RGBA8888/line_aa.cpp
+    RGBA8888/clear.cpp
+    RGBA8888/rect.cpp
+    RGBA8888/fill_rect.cpp
+    RGBA8888/circle.cpp
+    RGBA8888/circle_aa.cpp
+    RGBA8888/fill_circle.cpp
+    RGBA8888/fill_circle_aa.cpp
+    RGBA8888/triangle.cpp
+    RGBA8888/fill_triangle.cpp
 )
 target_include_directories(test_rasta PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(test_rasta PRIVATE cxx_std_17)

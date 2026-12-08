@@ -122,3 +122,177 @@ void Rasta::line_aa(int x1, int y1, int x2, int y2, uint32_t color)
         }
     }
 }
+
+namespace
+{
+using Coord = int64_t;
+
+void span(Display& display, Coord x0, Coord x1, Coord y, uint32_t color)
+{
+    if (y < 0 || y >= display.get_resolution_y()) return;
+    x0 = std::max<Coord>(0, x0);
+    x1 = std::min<Coord>(Coord(display.get_resolution_x()) - 1, x1);
+    for (Coord x = x0; x <= x1; ++x)
+        display.set_pixel(int(x), int(y), color);
+}
+
+void covered_pixel(Display& display, int x, int y, uint32_t color, unsigned coverage)
+{
+    if (!coverage) return;
+    display.set_pixel(x, y, blend(display.get_pixel_format(),
+        display.get_pixel(x, y), color, coverage));
+}
+
+void draw_circle(Display& display, int cx, int cy, int r, uint32_t color,
+                 bool filled, bool aa)
+{
+    if (r < 0) return;
+    if (r == 0)
+    {
+        if (cx >= 0 && cx < display.get_resolution_x() &&
+            cy >= 0 && cy < display.get_resolution_y())
+        {
+            if (aa) covered_pixel(display, cx, cy, color, 64);
+            else display.set_pixel(cx, cy, color);
+        }
+        return;
+    }
+
+    // Outline: one-pixel annulus; fill: disk. Sample only boundary pixels.
+    const double outer = filled ? double(r) : r + 0.5;
+    const double inner = filled ? 0.0 : r - 0.5;
+    const double outer2 = outer * outer, inner2 = inner * inner;
+    const Coord extent = Coord(r) + (aa && !filled ? 1 : 0);
+    const Coord x0 = std::max<Coord>(0, Coord(cx) - extent);
+    const Coord y0 = std::max<Coord>(0, Coord(cy) - extent);
+    const Coord x1 = std::min<Coord>(Coord(display.get_resolution_x()) - 1, Coord(cx) + extent);
+    const Coord y1 = std::min<Coord>(Coord(display.get_resolution_y()) - 1, Coord(cy) + extent);
+
+    for (Coord y = y0; y <= y1; ++y)
+    {
+        const double dy = double(y) - cy;
+        for (Coord x = x0; x <= x1; ++x)
+        {
+            const double dx = double(x) - cx;
+            const double d2 = dx * dx + dy * dy;
+            if (!aa)
+            {
+                if (d2 >= inner2 && d2 <= outer2)
+                    display.set_pixel(int(x), int(y), color);
+                continue;
+            }
+
+            const double nx = std::max(0.0, std::abs(dx) - 0.5);
+            const double ny = std::max(0.0, std::abs(dy) - 0.5);
+            const double fx = std::abs(dx) + 0.5;
+            const double fy = std::abs(dy) + 0.5;
+            const double nearest = nx * nx + ny * ny;
+            const double farthest = fx * fx + fy * fy;
+            if (nearest > outer2 || farthest < inner2) continue;
+            unsigned coverage = 0;
+            if (nearest >= inner2 && farthest <= outer2)
+                coverage = 64;
+            else
+                for (int sy = 0; sy < 8; ++sy)
+                    for (int sx = 0; sx < 8; ++sx)
+                    {
+                        const double px = dx + (2 * sx - 7) / 16.0;
+                        const double py = dy + (2 * sy - 7) / 16.0;
+                        const double sample = px * px + py * py;
+                        if (sample >= inner2 && sample <= outer2) ++coverage;
+                    }
+            covered_pixel(display, int(x), int(y), color, coverage);
+        }
+    }
+}
+
+double edge(int ax, int ay, int bx, int by, int x, int y)
+{
+    return (double(bx) - ax) * (double(y) - ay)
+         - (double(by) - ay) * (double(x) - ax);
+}
+}
+
+void Rasta::clear(uint32_t color)
+{
+    fill_rect(0, 0, display_.get_resolution_x(), display_.get_resolution_y(), color);
+}
+
+void Rasta::rect(int x, int y, int w, int h, uint32_t color)
+{
+    if (w <= 0 || h <= 0) return;
+    const Coord right = Coord(x) + w - 1;
+    const Coord bottom = Coord(y) + h - 1;
+    span(display_, x, right, y, color);
+    if (h > 1) span(display_, x, right, bottom, color);
+    const Coord first = std::max<Coord>(0, Coord(y) + 1);
+    const Coord last = std::min<Coord>(Coord(display_.get_resolution_y()) - 1, bottom - 1);
+    for (Coord yy = first; yy <= last; ++yy)
+    {
+        span(display_, x, x, yy, color);
+        if (w > 1) span(display_, right, right, yy, color);
+    }
+}
+
+void Rasta::fill_rect(int x, int y, int w, int h, uint32_t color)
+{
+    if (w <= 0 || h <= 0) return;
+    const Coord right = Coord(x) + w - 1;
+    const Coord first = std::max<Coord>(0, y);
+    const Coord last = std::min<Coord>(Coord(display_.get_resolution_y()) - 1, Coord(y) + h - 1);
+    for (Coord yy = first; yy <= last; ++yy)
+        span(display_, x, right, yy, color);
+}
+
+void Rasta::circle(int x, int y, int r, uint32_t color)
+{
+    draw_circle(display_, x, y, r, color, false, false);
+}
+
+void Rasta::circle_aa(int x, int y, int r, uint32_t color)
+{
+    draw_circle(display_, x, y, r, color, false, true);
+}
+
+void Rasta::fill_circle(int x, int y, int r, uint32_t color)
+{
+    draw_circle(display_, x, y, r, color, true, false);
+}
+
+void Rasta::fill_circle_aa(int x, int y, int r, uint32_t color)
+{
+    draw_circle(display_, x, y, r, color, true, true);
+}
+
+void Rasta::triangle(int x1, int y1, int x2, int y2, int x3, int y3, uint32_t color)
+{
+    line(x1, y1, x2, y2, color);
+    line(x2, y2, x3, y3, color);
+    line(x3, y3, x1, y1, color);
+}
+
+void Rasta::fill_triangle(int x1, int y1, int x2, int y2, int x3, int y3, uint32_t color)
+{
+    const double area = edge(x1, y1, x2, y2, x3, y3);
+    if (area == 0)
+    {
+        triangle(x1, y1, x2, y2, x3, y3, color);
+        return;
+    }
+    const int left = std::max(0, std::min(x1, std::min(x2, x3)));
+    const int top = std::max(0, std::min(y1, std::min(y2, y3)));
+    const int right = std::min(display_.get_resolution_x() - 1, std::max(x1, std::max(x2, x3)));
+    const int bottom = std::min(display_.get_resolution_y() - 1, std::max(y1, std::max(y2, y3)));
+    for (int y = top; y <= bottom; ++y)
+    {
+        for (int x = left; x <= right; ++x)
+        {
+            const double a = edge(x1, y1, x2, y2, x, y);
+            const double b = edge(x2, y2, x3, y3, x, y);
+            const double c = edge(x3, y3, x1, y1, x, y);
+            if ((area > 0 && a >= 0 && b >= 0 && c >= 0) ||
+                (area < 0 && a <= 0 && b <= 0 && c <= 0))
+                display_.set_pixel(x, y, color);
+        }
+    }
+}

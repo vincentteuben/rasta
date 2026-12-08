@@ -37,6 +37,17 @@ Native pixel values:
 - RGB888: 0xRRGGBB.
 - RGBA8888: 0xRRGGBBAA, straight alpha.
 
+## Graphics primitives
+
+All public coordinates and radii are integers. Colors use the native display format.
+
+- `set_pixel`, `line`, `line_aa`
+- `clear(color)`, `rect(x,y,w,h,color)`, `fill_rect(x,y,w,h,color)`: width and height are pixel counts; non-positive sizes do nothing.
+- `circle(x,y,r,color)`, `circle_aa`, `fill_circle`, `fill_circle_aa`: integer center, radius in pixels. Negative radius does nothing; zero draws one pixel. Outline uses a one-pixel annulus centered at radius r; fill uses a disk of radius r.
+- `triangle(x1,y1,x2,y2,x3,y3,color)`, `fill_triangle`: inclusive edges, either vertex winding; degenerate triangles draw their edges.
+
+Rectangles, circles and nondegenerate filled triangles clip to the display. Triangle outlines and degenerate triangles use the existing line behavior (display owns clipping). Non-AA operations replace pixels, including native RGBA. AA operations share the existing 8x8 coverage and native-channel/straight-alpha blending. Circle AA samples only boundary pixels; large shapes and AA performance are not yet benchmarked.
+
 ## Tests
 
 Each format has a separate GoogleTest suite and a 3x3 PNG reference in `test/<format>/set_pixel.png`. The RGB888 reference is unchanged. The shared memory display starts at zero (transparent black for RGBA8888, black otherwise). The comparison helper decodes the native buffer to RGBA and compares every pixel, including alpha. RGB565 expands channels by bit replication; grayscale scales linearly to 0..255.
@@ -44,5 +55,7 @@ Each format has a separate GoogleTest suite and a 3x3 PNG reference in `test/<fo
 Each format also has a `line` test that draws four white lines on an opaque black 64x64 canvas and compares all pixels with `test/<format>/line.png`. RGBA8888 initializes the background to opaque black before drawing. PNG stores RGB565 references as decoded RGB888. `line()` uses integer Bresenham rasterization with inclusive endpoints and forwards native colors to the display. Clipping remains the display's responsibility.
 
 Each format also has a `line_aa` test with its own 64x64 reference PNG. `line_aa(int x1, int y1, int x2, int y2, uint32_t color)` renders a one-pixel-wide round-capped line using 8x8 coverage samples and clips to the display before reading or writing. It blends directly in native channel precision (straight-alpha source-over for RGBA8888). BPP1 rounds to black or white. The existing `line()` and its references remain unchanged. The public coordinates are integers; subpixel coverage is internal. No gamma correction is performed.
+
+Each new primitive has a 32x32 PNG reference and its own GoogleTest in every pixel-format suite. Shared reference pixels are stored once by Git when identical. Additional tests cover empty rectangles, clipping, zero/negative radii, triangle winding and blending over existing color.
 
 The memory display and PNG helper are test-only. Production display backends are not implemented yet.
