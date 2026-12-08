@@ -1,9 +1,5 @@
-#include <fstream>
 #include <iostream>
-#include <iterator>
-#include <sstream>
-#include <iomanip>
-#include <string>
+#include <png.h>
 #include "rasta.h"
 
 class TestDisplay : public Display
@@ -21,22 +17,6 @@ public:
         }
         pixels[y][x] = color;
     }
-
-    std::string image() const
-    {
-        std::ostringstream out;
-        out << std::hex << std::uppercase << std::setfill('0');
-        for (int y = 0; y < 3; ++y)
-        {
-            if (y) out << '\n';
-            for (int x = 0; x < 3; ++x)
-            {
-                if (x) out << ' ';
-                out << std::setw(6) << pixels[y][x];
-            }
-        }
-        return out.str();
-    }
 };
 
 int main(int argc, char** argv)
@@ -44,25 +24,45 @@ int main(int argc, char** argv)
     if (argc != 2)
         return 1;
 
-    std::ifstream file(argv[1], std::ios::binary);
-    if (!file)
+    png_image image = {};
+    image.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_file(&image, argv[1]) ||
+        image.width != 3 || image.height != 3)
     {
-        std::cerr << "Cannot open reference.txt\n";
+        std::cerr << "Cannot read 3x3 reference.png\n";
+        png_image_free(&image);
         return 1;
     }
 
-    const std::string expected((std::istreambuf_iterator<char>(file)),
-                               std::istreambuf_iterator<char>());
+    image.format = PNG_FORMAT_RGB;
+    unsigned char reference[3 * 3 * 3] = {};
+    if (!png_image_finish_read(&image, nullptr, reference, 0, nullptr))
+    {
+        std::cerr << "Cannot decode reference.png\n";
+        png_image_free(&image);
+        return 1;
+    }
+    png_image_free(&image);
+
     TestDisplay display;
     Rasta gfx(display);
     gfx.set_pixel(1, 1, 0x112233);
-    const std::string actual = display.image();
 
-    if (display.invalid || actual != expected)
+    for (int y = 0; y < 3; ++y)
     {
-        std::cerr << "FAIL\nExpected:\n" << expected
-                  << "\nActual:\n" << actual << '\n';
-        return 1;
+        for (int x = 0; x < 3; ++x)
+        {
+            const int i = (y * 3 + x) * 3;
+            const std::uint32_t expected =
+                (std::uint32_t(reference[i]) << 16) |
+                (std::uint32_t(reference[i + 1]) << 8) |
+                std::uint32_t(reference[i + 2]);
+            if (display.invalid || display.pixels[y][x] != expected)
+            {
+                std::cerr << "FAIL at (" << x << ", " << y << ")\n";
+                return 1;
+            }
+        }
     }
 
     std::cout << "PASS\n";
