@@ -17,7 +17,7 @@ case "$TARGET" in
     *wasm*)
         BINARY="$BUILD/tests.wasm"
         GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0 -DGTEST_HAS_STREAM_REDIRECTION=0 -DGTEST_HAS_POSIX_RE=0 -DGTEST_HAS_FILE_SYSTEM=0 -fno-exceptions -D_WASI_EMULATED_SIGNAL"
-        LINK_FLAGS="-lwasi-emulated-signal"
+        LINK_FLAGS="-lwasi-emulated-signal -Wl,--threads=1"
         PNG_BACKEND=stb
         COMPILE_FLAGS="-Wno-unused-command-line-argument"
         ;;
@@ -85,6 +85,15 @@ else
     PNG_STEPS=""
 fi
 
+# Compile flags are unchanged from the previous script. Keep its objects
+# on the first run; invalidate them if the compile configuration changes.
+COMPILE_CONFIG="$CC|$CXX|$TARGET|$COMPILE_FLAGS|$GTEST_FLAGS|$PNG_FLAGS|rasta-O3-cxx11|test-O3-cxx17|gtest-O0-cxx17|png-O2|v1"
+if [ -f "$OBJ/.compile-config" ] && [ "$(cat "$OBJ/.compile-config")" != "$COMPILE_CONFIG" ]; then
+    rm -rf "$OBJ"
+    mkdir -p "$OBJ/zlib" "$OBJ/png" "$OBJ/gtest" "$OBJ/rasta" "$OBJ/test" "$OBJ/stb"
+fi
+printf '%s\n' "$COMPILE_CONFIG" > "$OBJ/.compile-config"
+
 G_SOURCES="gtest-assertion-result gtest-death-test gtest-filepath gtest-matchers gtest-port gtest-printers gtest-test-part gtest-typed-test gtest gtest_main"
 
 cd "$ROOT"
@@ -102,8 +111,7 @@ compile()
     shift 2
     STEP=$((STEP + 1))
     rebuild=0
-    if [ ! -f "$object" ] || [ "$source" -nt "$object" ] ||
-       [ "$ROOT/build.sh" -nt "$object" ]; then
+    if [ ! -f "$object" ] || [ "$source" -nt "$object" ]; then
         rebuild=1
     fi
     case "$source" in
@@ -161,34 +169,88 @@ for name in $G_SOURCES; do
 done
 
 echo "Building tests (C++17, -O3)"
+# The positional arguments currently contain only common objects.
+# For WASI keep them separate from the per-suite test objects.
 for file in test/*/*.cpp test/*.cpp; do
     output="$OBJ/$file.o"
     mkdir -p "$(dirname "$output")"
     compile "$output" "$ROOT/$file" "$CXX" -O3 -std=c++17 \
         $COMPILE_FLAGS $GTEST_FLAGS -I"$ROOT/include" -I"$ROOT/test" \
         -I"$G/include" $PNG_FLAGS -I"$PNG_INCLUDE" -I"$Z_INCLUDE"
-    set -- "$@" "$output"
+    case "$TARGET" in
+        *wasm*) ;;
+        *) set -- "$@" "$output" ;;
+    esac
 done
 
-echo "Linking $BINARY"
-"$CXX" "$@" $LINK_FLAGS -o "$BINARY"
-echo "Build complete"
-
-run_tests()
+link()
 {
-    case "$TARGET" in
-        *wasm*) wasm "$BINARY" "$@" ;;
-        *) "$BINARY" "$@" ;;
-    esac
+    binary="$1"
+    shift
+    relink=0
+    if [ ! -s "$binary" ] || [ "$ROOT/build.sh" -nt "$binary" ]; then relink=1; fi
+    for object in "$@"; do
+        if [ "$object" -nt "$binary" ]; then relink=1; fi
+    done
+    if [ "$relink" -eq 0 ]; then
+        echo "CACHED link ${binary##*/}"
+        return
+    fi
+    echo "Linking ${binary##*/}"
+    "$CXX" "$@" $COMPILE_FLAGS $LINK_FLAGS -o "$binary.tmp"
+    mv "$binary.tmp" "$binary"
 }
+
+link_suite()
+{
+    suite="$1"
+    shift
+    if [ "$suite" = Primitives ]; then
+        for file in test/*.cpp; do
+            set -- "$@" "$OBJ/$file.o"
+        done
+    else
+        for file in test/"$suite"/*.cpp; do
+            set -- "$@" "$OBJ/$file.o"
+        done
+    fi
+    link "$BUILD/tests-$suite.wasm" "$@"
+}
+
+FORMATS="BPP1 BPP2 BPP4 BPP8 RGB565 RGB888 RGBA8888"
+case "$TARGET" in
+    *wasm*)
+        # Link eight smaller executables instead of one large executable.
+        # Successful links are cached, so a restart can resume this phase.
+        for format in $FORMATS Primitives; do
+            link_suite "$format" "$@"
+        done
+        ;;
+    *) link "$BINARY" "$@" ;;
+esac
+echo "Build complete"
 
 # References are relative to the test directory.
 cd "$ROOT/test"
 status=0
 echo "Running correctness and acceptance tests"
-run_tests '--gtest_filter=-*.performance' || status=$?
+case "$TARGET" in
+    *wasm*)
+        for format in $FORMATS Primitives; do
+            wasm "$BUILD/tests-$format.wasm" '--gtest_filter=-*.performance' || status=$?
+        done
+        ;;
+    *) "$BINARY" '--gtest_filter=-*.performance' || status=$? ;;
+esac
 
 echo "Running performance tests (all seven formats)"
-run_tests '--gtest_filter=*.performance' || status=$?
+case "$TARGET" in
+    *wasm*)
+        for format in $FORMATS; do
+            wasm "$BUILD/tests-$format.wasm" '--gtest_filter=*.performance' || status=$?
+        done
+        ;;
+    *) "$BINARY" '--gtest_filter=*.performance' || status=$? ;;
+esac
 
 exit "$status"

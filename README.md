@@ -99,3 +99,7 @@ All seven performance tests take about 84 seconds in total (12 seconds per forma
 `sh build.sh` prints a numbered progress line for each translation unit and caches completed objects. GoogleTest is built as separate source files at `-O0` to reduce compile time; RASTA and the benchmark code retain `-O3`. The WASI compile-only commands suppress the unused linker-input warning category (a-Shell injects `-lunwind`); other warnings remain enabled. To force a clean rebuild, run `rm -rf build/shell/obj` and then `sh build.sh`.
 
 For a-Shell/WASI, `build.sh` selects a pinned PNG-only stb_image decoder instead of libpng and zlib, avoiding the unsupported setjmp/longjmp calls. It still compares the same decoded RGBA pixels against the same reference files. Native builds retain libpng. No production library changes are required.
+
+### a-Shell linker memory workaround
+
+WASI links eight smaller executables (one for each of the seven formats and one for the shared primitive edge tests) with a single linker thread. Successful objects and links are cached. Existing objects from the preceding build script are reused because compiler flags are unchanged; later changes to the compile configuration invalidate the object cache. All correctness and acceptance tests run before any performance suite, and any failing test produces a nonzero script exit status. Native builds continue to link one executable. If a-Shell crashes, fully close and reopen it, then rerun `sh build.sh` to resume. To force a full rebuild use `rm -rf build/shell/obj build/shell/tests-*.wasm`.
