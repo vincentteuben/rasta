@@ -6,9 +6,9 @@ class Rasta
 {
 public:
     explicit Rasta(Display& display);
-    void set_pixel(int x, int y, std::uint32_t color);
-    void line(int x1, int y1, int x2, int y2, std::uint32_t color);
-    void line_aa(int x1, int y1, int x2, int y2, std::uint32_t color);
+    void set_pixel(int x, int y, uint32_t color);
+    void line(int x1, int y1, int x2, int y2, uint32_t color);
+    void line_aa(int x1, int y1, int x2, int y2, uint32_t color);
 
     void clear(uint32_t color);
     void rect(int x, int y, int w, int h, uint32_t color);

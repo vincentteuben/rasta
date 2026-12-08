@@ -1,22 +1,28 @@
 #include "rasta.h"
-#include <cstdlib>
-#include <algorithm>
-#include <cmath>
+#include <stdlib.h>
+#include <math.h>
+
+namespace
+{
+template <class T> T minimum(T a, T b) { return a < b ? a : b; }
+template <class T> T maximum(T a, T b) { return a > b ? a : b; }
+template <class T> void exchange(T& a, T& b) { T tmp = a; a = b; b = tmp; }
+}
 
 Rasta::Rasta(Display& display) : display_(display)
 {
 }
 
-void Rasta::set_pixel(int x, int y, std::uint32_t color)
+void Rasta::set_pixel(int x, int y, uint32_t color)
 {
     display_.set_pixel(x, y, color);
 }
 
-void Rasta::line(int x1, int y1, int x2, int y2, std::uint32_t color)
+void Rasta::line(int x1, int y1, int x2, int y2, uint32_t color)
 {
-    const int dx = std::abs(x2 - x1);
+    const int dx = abs(x2 - x1);
     const int sx = x1 < x2 ? 1 : -1;
-    const int dy = -std::abs(y2 - y1);
+    const int dy = -abs(y2 - y1);
     const int sy = y1 < y2 ? 1 : -1;
     int err = dx + dy;
     for (;;)
@@ -90,9 +96,9 @@ void Rasta::line_aa(int x1, int y1, int x2, int y2, uint32_t color)
 {
     // One-pixel-wide segment with round caps, sampled on an 8x8 grid.
     // Scan along the dominant axis and visit only nearby pixels.
-    const bool steep = std::abs(double(y2) - y1) > std::abs(double(x2) - x1);
-    if (steep) { std::swap(x1, y1); std::swap(x2, y2); }
-    if (x1 > x2) { std::swap(x1, x2); std::swap(y1, y2); }
+    const bool steep = fabs(double(y2) - y1) > fabs(double(x2) - x1);
+    if (steep) { exchange(x1, y1); exchange(x2, y2); }
+    if (x1 > x2) { exchange(x1, x2); exchange(y1, y2); }
 
     const int width = steep ? display_.get_resolution_y() : display_.get_resolution_x();
     const int height = steep ? display_.get_resolution_x() : display_.get_resolution_y();
@@ -101,13 +107,13 @@ void Rasta::line_aa(int x1, int y1, int x2, int y2, uint32_t color)
     const double dx = double(x2) - x1;
     const double dy = double(y2) - y1;
     const double length2 = dx * dx + dy * dy;
-    const int first = std::max(0, x1);
-    const int last = std::min(width - 1, x2);
+    const int first = maximum(0, x1);
+    const int last = minimum(width - 1, x2);
     for (int x = first; x <= last; ++x)
     {
         const double center = y1 + (dx ? (double(x) - x1) * dy / dx : 0.0);
-        const double lo = std::max(0.0, std::floor(center) - 1);
-        const double hi = std::min(double(height - 1), std::floor(center) + 2);
+        const double lo = maximum(0.0, floor(center) - 1);
+        const double hi = minimum(double(height - 1), floor(center) + 2);
         if (lo > hi) continue;
         for (int y = int(lo); y <= int(hi); ++y)
         {
@@ -122,7 +128,7 @@ void Rasta::line_aa(int x1, int y1, int x2, int y2, uint32_t color)
                 {
                     const double px = double(x) - x1 + (2 * sx - 7) / 16.0;
                     const double py = double(y) - y1 + (2 * sy - 7) / 16.0;
-                    const double t = length2 ? std::max(0.0, std::min(1.0,
+                    const double t = length2 ? maximum(0.0, minimum(1.0,
                         (px * dx + py * dy) / length2)) : 0.0;
                     const double ex = px - t * dx, ey = py - t * dy;
                     if (ex * ex + ey * ey <= 0.25) ++coverage;
@@ -142,8 +148,8 @@ using Coord = int64_t;
 void span(Display& display, Coord x0, Coord x1, Coord y, uint32_t color)
 {
     if (y < 0 || y >= display.get_resolution_y()) return;
-    x0 = std::max<Coord>(0, x0);
-    x1 = std::min<Coord>(Coord(display.get_resolution_x()) - 1, x1);
+    x0 = maximum<Coord>(0, x0);
+    x1 = minimum<Coord>(Coord(display.get_resolution_x()) - 1, x1);
     if (x0 <= x1)
         display.fill_span(int(x0), int(y), int(x1 - x0 + 1), color);
 }
@@ -181,10 +187,10 @@ void draw_circle(Display& display, int cx, int cy, int r, uint32_t color,
     const double inner = filled ? 0.0 : r - 0.5;
     const double outer2 = outer * outer, inner2 = inner * inner;
     const Coord extent = Coord(r) + (aa && !filled ? 1 : 0);
-    const Coord x0 = std::max<Coord>(0, Coord(cx) - extent);
-    const Coord y0 = std::max<Coord>(0, Coord(cy) - extent);
-    const Coord x1 = std::min<Coord>(Coord(display.get_resolution_x()) - 1, Coord(cx) + extent);
-    const Coord y1 = std::min<Coord>(Coord(display.get_resolution_y()) - 1, Coord(cy) + extent);
+    const Coord x0 = maximum<Coord>(0, Coord(cx) - extent);
+    const Coord y0 = maximum<Coord>(0, Coord(cy) - extent);
+    const Coord x1 = minimum<Coord>(Coord(display.get_resolution_x()) - 1, Coord(cx) + extent);
+    const Coord y1 = minimum<Coord>(Coord(display.get_resolution_y()) - 1, Coord(cy) + extent);
 
     for (Coord y = y0; y <= y1; ++y)
     {
@@ -200,10 +206,10 @@ void draw_circle(Display& display, int cx, int cy, int r, uint32_t color,
                 continue;
             }
 
-            const double nx = std::max(0.0, std::abs(dx) - 0.5);
-            const double ny = std::max(0.0, std::abs(dy) - 0.5);
-            const double fx = std::abs(dx) + 0.5;
-            const double fy = std::abs(dy) + 0.5;
+            const double nx = maximum(0.0, fabs(dx) - 0.5);
+            const double ny = maximum(0.0, fabs(dy) - 0.5);
+            const double fx = fabs(dx) + 0.5;
+            const double fy = fabs(dy) + 0.5;
             const double nearest = nx * nx + ny * ny;
             const double farthest = fx * fx + fy * fy;
             if (nearest > outer2 || farthest < inner2) continue;
@@ -243,8 +249,8 @@ void Rasta::rect(int x, int y, int w, int h, uint32_t color)
     const Coord bottom = Coord(y) + h - 1;
     span(display_, x, right, y, color);
     if (h > 1) span(display_, x, right, bottom, color);
-    const Coord first = std::max<Coord>(0, Coord(y) + 1);
-    const Coord last = std::min<Coord>(Coord(display_.get_resolution_y()) - 1, bottom - 1);
+    const Coord first = maximum<Coord>(0, Coord(y) + 1);
+    const Coord last = minimum<Coord>(Coord(display_.get_resolution_y()) - 1, bottom - 1);
     const bool left_visible = x >= 0 && x < display_.get_resolution_x();
     const bool right_visible = w > 1 && right >= 0 && right < display_.get_resolution_x();
     for (Coord yy = first; yy <= last; ++yy)
@@ -257,10 +263,10 @@ void Rasta::rect(int x, int y, int w, int h, uint32_t color)
 void Rasta::fill_rect(int x, int y, int w, int h, uint32_t color)
 {
     if (w <= 0 || h <= 0) return;
-    const Coord left = std::max<Coord>(0, x);
-    const Coord top = std::max<Coord>(0, y);
-    const Coord right = std::min<Coord>(display_.get_resolution_x(), Coord(x) + w);
-    const Coord bottom = std::min<Coord>(display_.get_resolution_y(), Coord(y) + h);
+    const Coord left = maximum<Coord>(0, x);
+    const Coord top = maximum<Coord>(0, y);
+    const Coord right = minimum<Coord>(display_.get_resolution_x(), Coord(x) + w);
+    const Coord bottom = minimum<Coord>(display_.get_resolution_y(), Coord(y) + h);
     if (left < right && top < bottom)
         display_.fill_rect(int(left), int(top), int(right - left), int(bottom - top), color);
 }
@@ -300,10 +306,10 @@ void Rasta::fill_triangle(int x1, int y1, int x2, int y2, int x3, int y3, uint32
         triangle(x1, y1, x2, y2, x3, y3, color);
         return;
     }
-    const int left = std::max(0, std::min(x1, std::min(x2, x3)));
-    const int top = std::max(0, std::min(y1, std::min(y2, y3)));
-    const int right = std::min(display_.get_resolution_x() - 1, std::max(x1, std::max(x2, x3)));
-    const int bottom = std::min(display_.get_resolution_y() - 1, std::max(y1, std::max(y2, y3)));
+    const int left = maximum(0, minimum(x1, minimum(x2, x3)));
+    const int top = maximum(0, minimum(y1, minimum(y2, y3)));
+    const int right = minimum(display_.get_resolution_x() - 1, maximum(x1, maximum(x2, x3)));
+    const int bottom = minimum(display_.get_resolution_y() - 1, maximum(y1, maximum(y2, y3)));
     for (int y = top; y <= bottom; ++y)
     {
         for (int x = left; x <= right; ++x)

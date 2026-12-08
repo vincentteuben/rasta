@@ -26,7 +26,7 @@ pio test -e native -v -a "--gtest_filter=-*.performance"
 pio test -e native -v -a "--gtest_filter=*.performance"
 ```
 
-### Embedded benchmarks (ESP32)
+### Embedded benchmarks (ESP32 and AVR)
 
 Use pioarduino Core 6.2.0 (the pinned pioarduino Arduino platform is the same as in KEHMRA). Install it instead of upstream PlatformIO Core in an isolated Python environment if required; do not install both cores into the same environment.
 
@@ -36,6 +36,7 @@ Use pioarduino Core 6.2.0 (the pinned pioarduino Arduino platform is the same as
 | esp32c3 | ESP32-C3 DevKitM-1 | RISC-V |
 | esp32s3 | ESP32-S3 DevKitC-1 | Xtensa LX7 |
 | esp32p4 | M5Stack Tab5 | RISC-V |
+| uno | Arduino Uno R3 / ATmega328P | 8-bit AVR |
 
 ```sh
 pio run -e esp32s3 -t upload
@@ -50,7 +51,19 @@ Alternatively, run the Unity-wrapped benchmark suites on a connected board:
 pio test -e esp32s3 -v
 ```
 
-GitHub Actions runs all native correctness and performance tests on Windows, Linux and macOS, builds the standalone benchmark and Unity test firmware for all four ESP32 environments, and checks both CMake and the independent Clang shell build on Linux. Embedded measurements require physical boards; CI does not simulate or claim embedded FPS.
+GitHub Actions runs all native correctness and performance tests on Windows, Linux and macOS, builds the standalone benchmark and Unity test firmware for all four ESP32 environments and the Arduino Uno, and checks both CMake and the independent Clang shell build on Linux. Embedded measurements require physical boards; CI does not simulate or claim embedded FPS.
+
+### Arduino Uno (ATmega328P, 16 MHz, 2 KiB SRAM)
+
+```sh
+pio run -e uno -t upload
+pio device monitor -e uno
+# Or: pio test -e uno -v
+```
+
+All twelve primitives and seven pixel formats run using the shared benchmark with a 12x12 framebuffer (fixed 576-byte storage, no heap allocation for the framebuffer). Coordinates are scaled by 12/64 and truncated to integers, the one-second timer uses wrap-safe Arduino `micros()`, and counters are 32-bit. The board uses the Arduino AVR toolchain's `-Os` optimization to conserve flash. The benchmark reports its actual canvas size and CPU frequency; send `p` to repeat. The other targets keep the original 64x64 workload and timer. Counts from different canvas sizes are not directly comparable for size-dependent operations. AVR's default 32-bit double also differs from the wider floating-point precision on other targets. The Uno firmware is a performance/clipping smoke test, not the PNG acceptance suite.
+
+The core uses C standard headers and small internal helpers instead of relying on the C++ standard library headers missing from AVR-GCC. Its API, rasterization algorithm and dependencies are otherwise unchanged.
 
 ### iPad / a-Shell (or native Clang without PlatformIO)
 

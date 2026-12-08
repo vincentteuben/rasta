@@ -1,50 +1,78 @@
 #pragma once
 
-#include <chrono>
 #include "rasta.h"
 #include "memory_display.h"
 
-template <class Report>
+#ifdef __AVR__
+#include <Arduino.h>
+#else
+#include <chrono>
+#endif
+
+template <class Draw, class Report>
+bool measure_performance(MemoryDisplay& display, Rasta& gfx, uint32_t black,
+                         uint32_t white, Report& report, const char* function,
+                         Draw draw, unsigned batch = 1)
+{
+    gfx.clear(black); // Setup is not timed.
+#ifdef __AVR__
+    uint32_t count = 0;
+    const uint32_t start = micros();
+#else
+    uint64_t count = 0;
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::seconds(1);
+#endif
+    do
+    {
+        for (unsigned i = 0; i < batch; ++i)
+        {
+            draw((count & 1u) ? black : white);
+            ++count;
+        }
+    }
+#ifdef __AVR__
+    while (uint32_t(micros() - start) < 1000000UL);
+#else
+    while (Clock::now() < deadline);
+#endif
+    report(function, count);
+    return count > 0 && !display.invalid;
+}
+
+template <int Size = 64, class Report>
 bool run_performance(Display::PixelFormat format, uint32_t black, uint32_t white,
                      Report report)
 {
-    MemoryDisplay display(64, 64, format);
+    MemoryDisplay display(Size, Size, format);
+    if (display.invalid) return false;
     Rasta gfx(display);
-    using Clock = std::chrono::steady_clock;
-
     bool passed = true;
-    auto measure = [&](const char* function, auto draw, unsigned batch = 1)
-    {
-        gfx.clear(black); // Setup is not timed.
-        uint64_t count = 0;
-        const auto start = Clock::now();
-        const auto deadline = start + std::chrono::seconds(1);
-        do
-        {
-            for (unsigned i = 0; i < batch; ++i)
-            {
-                draw((count & 1u) ? black : white);
-                ++count;
-            }
-        }
-        while (Clock::now() < deadline);
-
-        // Reporting (and any embedded scheduler yield) is outside the timer.
-        report(function, count);
-        passed = passed && count > 0 && !display.invalid;
-    };
-
-    measure("set_pixel",      [&](uint32_t c) { gfx.set_pixel(32, 32, c); }, 256);
-    measure("line",           [&](uint32_t c) { gfx.line(4, 5, 59, 49, c); }, 8);
-    measure("line_aa",        [&](uint32_t c) { gfx.line_aa(4, 5, 59, 49, c); });
-    measure("clear",          [&](uint32_t c) { gfx.clear(c); });
-    measure("rect",           [&](uint32_t c) { gfx.rect(8, 8, 48, 48, c); });
-    measure("fill_rect",      [&](uint32_t c) { gfx.fill_rect(8, 8, 48, 48, c); });
-    measure("circle",         [&](uint32_t c) { gfx.circle(32, 32, 24, c); });
-    measure("circle_aa",      [&](uint32_t c) { gfx.circle_aa(32, 32, 24, c); });
-    measure("fill_circle",    [&](uint32_t c) { gfx.fill_circle(32, 32, 24, c); });
-    measure("fill_circle_aa", [&](uint32_t c) { gfx.fill_circle_aa(32, 32, 24, c); });
-    measure("triangle",       [&](uint32_t c) { gfx.triangle(8, 8, 55, 12, 24, 55, c); });
-    measure("fill_triangle",  [&](uint32_t c) { gfx.fill_triangle(8, 8, 55, 12, 24, 55, c); });
+    // Preserve 64x64 geometry; scale coordinates for small-RAM targets.
+    const auto s = [](int x) { return x * Size / 64; };
+    passed = measure_performance(display, gfx, black, white, report, "set_pixel",
+        [&](uint32_t c) { gfx.set_pixel(s(32), s(32), c); }, 256) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "line",
+        [&](uint32_t c) { gfx.line(s(4), s(5), s(59), s(49), c); }, 8) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "line_aa",
+        [&](uint32_t c) { gfx.line_aa(s(4), s(5), s(59), s(49), c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "clear",
+        [&](uint32_t c) { gfx.clear(c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "rect",
+        [&](uint32_t c) { gfx.rect(s(8), s(8), s(48), s(48), c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "fill_rect",
+        [&](uint32_t c) { gfx.fill_rect(s(8), s(8), s(48), s(48), c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "circle",
+        [&](uint32_t c) { gfx.circle(s(32), s(32), s(24), c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "circle_aa",
+        [&](uint32_t c) { gfx.circle_aa(s(32), s(32), s(24), c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "fill_circle",
+        [&](uint32_t c) { gfx.fill_circle(s(32), s(32), s(24), c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "fill_circle_aa",
+        [&](uint32_t c) { gfx.fill_circle_aa(s(32), s(32), s(24), c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "triangle",
+        [&](uint32_t c) { gfx.triangle(s(8), s(8), s(55), s(12), s(24), s(55), c); }) && passed;
+    passed = measure_performance(display, gfx, black, white, report, "fill_triangle",
+        [&](uint32_t c) { gfx.fill_triangle(s(8), s(8), s(55), s(12), s(24), s(55), c); }) && passed;
     return passed;
 }

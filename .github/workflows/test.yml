@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [esp32, esp32c3, esp32s3, esp32p4]
+        target: [esp32, esp32c3, esp32s3, esp32p4, uno]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
