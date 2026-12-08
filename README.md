@@ -16,6 +16,16 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
+### One-command Clang build (including iPad / a-Shell)
+
+From the repository root:
+
+```sh
+sh build.sh
+```
+
+This path requires clang/clang++, curl and tar (or Python 3 for extraction), but no CMake or installed test libraries. On the first run it downloads pinned GoogleTest, libpng and zlib source releases into `build/shell/deps`; subsequent runs reuse them. It builds the library and all existing tests directly with Clang, runs correctness and acceptance tests first, then prints the seven performance suites. The script returns a nonzero exit status if either test run fails. The detected compiler target selects native execution or `wasm` for a-Shell/WASI. No iPad-specific changes are made to RASTA itself.
+
 Run the example: `./build/example` (Linux/macOS) or `build/Release/example.exe` (Visual Studio).
 
 ## Contract
