@@ -41,6 +41,6 @@ Native pixel values:
 
 Each format has a separate GoogleTest suite and a 3x3 PNG reference in `test/<format>/set_pixel.png`. The RGB888 reference is unchanged. The shared memory display starts at zero (transparent black for RGBA8888, black otherwise). The comparison helper decodes the native buffer to RGBA and compares every pixel, including alpha. RGB565 expands channels by bit replication; grayscale scales linearly to 0..255.
 
-The BPP1.line test draws four white lines on a black 64x64 canvas and compares the result with `test/BPP1/line.png`. `line()` uses integer Bresenham rasterization with inclusive endpoints and forwards native colors to the display. Clipping remains the display's responsibility.
+Each format also has a `line` test that draws four white lines on an opaque black 64x64 canvas and compares all pixels with `test/<format>/line.png`. RGBA8888 initializes the background to opaque black before drawing. PNG stores RGB565 references as decoded RGB888. `line()` uses integer Bresenham rasterization with inclusive endpoints and forwards native colors to the display. Clipping remains the display's responsibility.
 
 The memory display and PNG helper are test-only. Production display backends are not implemented yet.
