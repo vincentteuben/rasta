@@ -1,7 +1,8 @@
-find_package(PNG REQUIRED)
+enable_language(C)
 find_package(GTest REQUIRED)
 
 add_executable(test_rasta
+    vendor/stb_png.c
     primitive_edges.cpp
     BPP1/set_pixel.cpp
     BPP1/line.cpp
@@ -102,9 +103,9 @@ add_executable(test_rasta
     RGBA8888/acceptance.cpp
     RGBA8888/performance.cpp
 )
-target_include_directories(test_rasta PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(test_rasta PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/vendor)
 target_compile_features(test_rasta PRIVATE cxx_std_17)
-target_link_libraries(test_rasta PRIVATE rasta PNG::PNG GTest::Main)
+target_link_libraries(test_rasta PRIVATE rasta GTest::Main)
 
 include(GoogleTest)
 gtest_discover_tests(test_rasta WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")

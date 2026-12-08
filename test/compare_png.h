@@ -3,11 +3,7 @@
 #include <cstddef>
 #include <iostream>
 #include <vector>
-#ifdef RASTA_TEST_STB_PNG
 #include <stb_image.h>
-#else
-#include <png.h>
-#endif
 #include "display.h"
 
 inline bool compare_png(const Display& display, const char* path)
@@ -15,7 +11,6 @@ inline bool compare_png(const Display& display, const char* path)
     const int w = display.get_resolution_x();
     const int h = display.get_resolution_y();
     std::vector<uint8_t> reference;
-#ifdef RASTA_TEST_STB_PNG
     int width = 0, height = 0, channels = 0;
     auto* decoded = stbi_load(path, &width, &height, &channels, 4);
     if (!decoded || width != w || height != h)
@@ -25,21 +20,6 @@ inline bool compare_png(const Display& display, const char* path)
     }
     reference.assign(decoded, decoded + std::size_t(w) * h * 4);
     stbi_image_free(decoded);
-#else
-    png_image image = {};
-    image.version = PNG_IMAGE_VERSION;
-    if (!png_image_begin_read_from_file(&image, path) ||
-        image.width != unsigned(w) || image.height != unsigned(h))
-    {
-        png_image_free(&image);
-        return false;
-    }
-    image.format = PNG_FORMAT_RGBA;
-    reference.resize(PNG_IMAGE_SIZE(image));
-    const bool decoded = png_image_finish_read(&image, nullptr, reference.data(), 0, nullptr);
-    png_image_free(&image);
-    if (!decoded) return false;
-#endif
     if (!display.pixels()) return false;
 
     const auto* data = static_cast<const uint8_t*>(display.pixels());

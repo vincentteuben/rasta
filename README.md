@@ -8,27 +8,67 @@ A minimal, portable C++ 2D graphics library. No platform dependencies.
 
 ## Build and test
 
-Tests require GoogleTest and libpng. Install them with `sudo apt install libgtest-dev libpng-dev` (Debian/Ubuntu), `brew install googletest libpng` (macOS), or `vcpkg install gtest:x64-windows libpng:x64-windows` (Windows, configure CMake with the vcpkg toolchain).
+PlatformIO is the primary development environment. The library remains portable C++11, independent of PlatformIO and hardware. Open the repository root in VS Code.
 
-Only tests require C++17 and these dependencies. RASTA itself remains C++11 and dependency-free. Configure with `-DBUILD_TESTING=OFF` to build without either test dependency.
+### Desktop (Windows, Linux, macOS)
+
+Install PlatformIO Core 6.2.0 and a recent GCC-compatible C++ compiler on PATH (MinGW-w64 on Windows, system compiler on Linux/macOS). GoogleTest is installed by PlatformIO. The PNG-only stb_image decoder is vendored in `test/vendor/`, so no libpng or zlib installation is needed.
+
+```sh
+pio run -e native
+pio test -e native -v
+```
+
+The native build produces the example. Native tests compile the existing per-format source files directly and use their unchanged PNG references. To run correctness before benchmarks:
+
+```sh
+pio test -e native -v -a "--gtest_filter=-*.performance"
+pio test -e native -v -a "--gtest_filter=*.performance"
+```
+
+### Embedded benchmarks (ESP32)
+
+Use pioarduino Core 6.2.0 (the pinned pioarduino Arduino platform is the same as in KEHMRA). Install it instead of upstream PlatformIO Core in an isolated Python environment if required; do not install both cores into the same environment.
+
+| Environment | Board | CPU |
+| --- | --- | --- |
+| esp32 | ESP32 Dev Module | Xtensa LX6 |
+| esp32c3 | ESP32-C3 DevKitM-1 | RISC-V |
+| esp32s3 | ESP32-S3 DevKitC-1 | Xtensa LX7 |
+| esp32p4 | M5Stack Tab5 | RISC-V |
+
+```sh
+pio run -e esp32s3 -t upload
+pio device monitor -e esp32s3
+```
+
+At boot the standalone firmware runs all 84 measurements and prints the chip, CPU frequency, counts and PASS/FAIL over serial (115200). Send lowercase `p` to repeat. The C3 and S3 defaults use native USB CDC; change the USB flags if your board uses a UART bridge. No display, Wi-Fi or PSRAM is required. The same test-only MemoryDisplay, geometry, colors, batch sizes and one-second steady-clock loop are shared with the host tests. The largest framebuffer is 16 KiB; the allocation uses the board's normal heap. A short scheduler yield between measurements is not timed.
+
+Alternatively, run the Unity-wrapped benchmark suites on a connected board:
+
+```sh
+pio test -e esp32s3 -v
+```
+
+GitHub Actions runs all native correctness and performance tests on Windows, Linux and macOS, builds the standalone benchmark and Unity test firmware for all four ESP32 environments, and checks CMake. Embedded measurements require physical boards; CI does not simulate or claim embedded FPS.
+
+### iPad / a-Shell (or native Clang without PlatformIO)
+
+```sh
+sh build.sh
+```
+
+This continues to compile the original library and GoogleTest suites directly with Clang. It downloads pinned GoogleTest 1.17.0 on first run; the PNG decoder is now included in the repository. No PlatformIO, CMake, libpng or zlib installation is required. The existing WASI split linking, object cache, local scratch directory and recovery logic are preserved. Correctness/acceptance tests precede performance tests.
+
+### CMake (external users)
+
+CMake is still supported. Install GoogleTest for tests (for example `sudo apt install libgtest-dev` on Debian/Ubuntu). The PNG decoder is bundled. Only tests require C++17 and GoogleTest; build just the C++11 library and example with `-DBUILD_TESTING=OFF`.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
-
-### One-command Clang build (including iPad / a-Shell)
-
-From the repository root:
-
-```sh
-sh build.sh
-```
-
-This path requires clang/clang++, curl and tar (or Python 3 for extraction), but no CMake or installed test libraries. On the first run it downloads pinned GoogleTest, libpng and zlib source releases into `build/shell/deps`; subsequent runs reuse them. It builds the library and all existing tests directly with Clang, runs correctness and acceptance tests first, then prints the seven performance suites. The script returns a nonzero exit status if either test run fails. The detected compiler target selects native execution or `wasm` for a-Shell/WASI. No iPad-specific changes are made to RASTA itself.
-
-Run the example: `./build/example` (Linux/macOS) or `build/Release/example.exe` (Visual Studio).
 
 ## Contract
 
@@ -76,7 +116,7 @@ Each format also has a `line_aa` test with its own 64x64 reference PNG. `line_aa
 
 Each new primitive has a 32x32 PNG reference and its own GoogleTest in every pixel-format suite. Shared reference pixels are stored once by Git when identical. Additional tests cover empty rectangles, clipping, zero/negative radii, triangle winding and blending over existing color.
 
-The memory display and PNG helper are test-only. Production display backends are not implemented yet.
+The memory display and PNG helper are test-only. Production display backends are not implemented yet. PlatformIO entrypoints are isolated under `platformio/`; the original `test/<format>/` layout and all PNG references are retained.
 
 ## Acceptance and performance
 
@@ -106,7 +146,7 @@ All seven performance tests take about 84 seconds in total (12 seconds per forma
 
 `sh build.sh` prints a numbered progress line for each translation unit and caches completed objects. GoogleTest is built as separate source files at `-O0` to reduce compile time; RASTA and the benchmark code retain `-O3`. The WASI compile-only commands suppress the unused linker-input warning category (a-Shell injects `-lunwind`); other warnings remain enabled. To force a clean rebuild, run `rm -rf build/shell/obj` and then `sh build.sh`.
 
-For a-Shell/WASI, `build.sh` selects a pinned PNG-only stb_image decoder instead of libpng and zlib, avoiding the unsupported setjmp/longjmp calls. It still compares the same decoded RGBA pixels against the same reference files. Native builds retain libpng. No production library changes are required.
+All test hosts now use the same pinned PNG-only stb_image decoder (v2.30, upstream commit 013ac3beddff3dbffafd5177e7972067cd2b5083, license included). This avoids libpng/zlib installations and unsupported WASI setjmp/longjmp calls. References and decoded RGBA comparison are unchanged. The decoder is never built into the production library or embedded performance firmware.
 
 ### a-Shell linker memory workaround
 
