@@ -17,7 +17,7 @@ case "$TARGET" in
     *wasm*)
         BINARY="$BUILD/tests.wasm"
         GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0 -DGTEST_HAS_STREAM_REDIRECTION=0 -DGTEST_HAS_POSIX_RE=0 -DGTEST_HAS_FILE_SYSTEM=0 -fno-exceptions -D_WASI_EMULATED_SIGNAL"
-        LINK_FLAGS="-lwasi-emulated-signal -Wl,--threads=1"
+        LINK_FLAGS="-lwasi-emulated-signal"
         PNG_BACKEND=stb
         COMPILE_FLAGS="-Wno-unused-command-line-argument"
         ;;
@@ -183,6 +183,42 @@ for file in test/*/*.cpp test/*.cpp; do
     esac
 done
 
+# a-Shell's linker runs inside the iOS app. Avoid linking directly from
+# the Working Copy File Provider and restore the previously working flags.
+link_wasi_local()
+{
+    binary="$1"
+    shift
+    log="$BUILD/link-${binary##*/}.log"
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/rasta-link.XXXXXX")
+    if (
+        set -e
+        # Copy to real local storage, using short paths without spaces.
+        n=0
+        for object in "$@"; do
+            n=$((n + 1))
+            cp "$object" "$scratch/$n.o" || exit 1
+            if [ ! -s "$scratch/$n.o" ]; then
+                echo "Empty object: $object" >&2
+                exit 1
+            fi
+        done
+        cd "$scratch" || exit 1
+        # Always record the actual driver/linker invocation for diagnosis.
+        "$CXX" -v ./*.o $LINK_FLAGS -o result.wasm > "$log" 2>&1 || exit 1
+        [ -s result.wasm ] || exit 1
+        cp result.wasm "$binary.tmp" || exit 1
+        mv "$binary.tmp" "$binary" || exit 1
+    ); then
+        rm -rf "$scratch"
+    else
+        echo "WASI linker failed. Diagnostic log: $log"
+        if [ -f "$log" ]; then cat "$log"; fi
+        rm -rf "$scratch"
+        return 1
+    fi
+}
+
 link()
 {
     binary="$1"
@@ -197,8 +233,13 @@ link()
         return
     fi
     echo "Linking ${binary##*/}"
-    "$CXX" "$@" $COMPILE_FLAGS $LINK_FLAGS -o "$binary.tmp"
-    mv "$binary.tmp" "$binary"
+    case "$TARGET" in
+        *wasm*) link_wasi_local "$binary" "$@" ;;
+        *)
+            "$CXX" "$@" $COMPILE_FLAGS $LINK_FLAGS -o "$binary.tmp"
+            mv "$binary.tmp" "$binary"
+            ;;
+    esac
 }
 
 link_suite()
