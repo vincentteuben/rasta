@@ -30,5 +30,6 @@ int main()
     const auto* p = static_cast<const uint8_t*>(display.pixels());
     std::printf("Pixel (1, 1): %02X%02X%02X\n",
                 unsigned(p[12]), unsigned(p[13]), unsigned(p[14]));
+    gfx.line(0, 0, 2, 2, 0xFFFFFF);
     return 0;
 }

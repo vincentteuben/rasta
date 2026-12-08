@@ -3,6 +3,7 @@ find_package(GTest REQUIRED)
 
 add_executable(test_rasta
     BPP1/set_pixel.cpp
+    BPP1/line.cpp
     BPP2/set_pixel.cpp
     BPP4/set_pixel.cpp
     BPP8/set_pixel.cpp
