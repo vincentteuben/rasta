@@ -14,15 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libpng-dev
+        run: sudo apt-get update && sudo apt-get install -y libpng-dev libgtest-dev
       - if: runner.os == 'macOS'
-        run: brew list libpng || brew install libpng
+        run: brew install libpng googletest
       - if: runner.os == 'Windows'
-        run: vcpkg install libpng:x64-windows
+        run: vcpkg install libpng:x64-windows gtest:x64-windows
       - if: runner.os == 'Linux'
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - if: runner.os == 'macOS'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix libpng)"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix libpng);$(brew --prefix googletest)"
       - if: runner.os == 'Windows'
         run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
       - run: cmake --build build --config Release

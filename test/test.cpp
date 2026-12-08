@@ -1,4 +1,4 @@
-#include <iostream>
+#include <gtest/gtest.h>
 #include <png.h>
 #include "rasta.h"
 
@@ -19,35 +19,30 @@ public:
     }
 };
 
-int main(int argc, char** argv)
+TEST(RGB888, set_pixel)
 {
-    if (argc != 2)
-        return 1;
-
     png_image image = {};
     image.version = PNG_IMAGE_VERSION;
-    if (!png_image_begin_read_from_file(&image, argv[1]) ||
-        image.width != 3 || image.height != 3)
+    const bool opened = png_image_begin_read_from_file(
+        &image, "RGB888/set_pixel.png");
+    if (!opened || image.width != 3 || image.height != 3)
     {
-        std::cerr << "Cannot read 3x3 reference.png\n";
         png_image_free(&image);
-        return 1;
+        FAIL() << "Cannot read 3x3 RGB888/set_pixel.png";
     }
 
     image.format = PNG_FORMAT_RGB;
     unsigned char reference[3 * 3 * 3] = {};
-    if (!png_image_finish_read(&image, nullptr, reference, 0, nullptr))
-    {
-        std::cerr << "Cannot decode reference.png\n";
-        png_image_free(&image);
-        return 1;
-    }
+    const bool decoded = png_image_finish_read(
+        &image, nullptr, reference, 0, nullptr);
     png_image_free(&image);
+    ASSERT_TRUE(decoded);
 
     TestDisplay display;
     Rasta gfx(display);
     gfx.set_pixel(1, 1, 0x112233);
 
+    EXPECT_FALSE(display.invalid);
     for (int y = 0; y < 3; ++y)
     {
         for (int x = 0; x < 3; ++x)
@@ -57,14 +52,8 @@ int main(int argc, char** argv)
                 (std::uint32_t(reference[i]) << 16) |
                 (std::uint32_t(reference[i + 1]) << 8) |
                 std::uint32_t(reference[i + 2]);
-            if (display.invalid || display.pixels[y][x] != expected)
-            {
-                std::cerr << "FAIL at (" << x << ", " << y << ")\n";
-                return 1;
-            }
+            EXPECT_EQ(expected, display.pixels[y][x])
+                << "Pixel (" << x << ", " << y << ")";
         }
     }
-
-    std::cout << "PASS\n";
-    return 0;
 }
