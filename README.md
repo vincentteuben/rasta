@@ -46,7 +46,7 @@ All public coordinates and radii are integers. Colors use the native display for
 - `circle(x,y,r,color)`, `circle_aa`, `fill_circle`, `fill_circle_aa`: integer center, radius in pixels. Negative radius does nothing; zero draws one pixel. Outline uses a one-pixel annulus centered at radius r; fill uses a disk of radius r.
 - `triangle(x1,y1,x2,y2,x3,y3,color)`, `fill_triangle`: inclusive edges, either vertex winding; degenerate triangles draw their edges.
 
-Rectangles, circles and nondegenerate filled triangles clip to the display. Triangle outlines and degenerate triangles use the existing line behavior (display owns clipping). Non-AA operations replace pixels, including native RGBA. AA operations share the existing 8x8 coverage and native-channel/straight-alpha blending. Circle AA samples only boundary pixels; large shapes and AA performance are not yet benchmarked.
+Rectangles, circles and nondegenerate filled triangles clip to the display. Triangle outlines and degenerate triangles use the existing line behavior (display owns clipping). Non-AA operations replace pixels, including native RGBA. AA operations share the existing 8x8 coverage and native-channel/straight-alpha blending. Circle AA samples only boundary pixels; large-shape and embedded hardware performance are not yet benchmarked.
 
 ## Tests
 
@@ -59,3 +59,27 @@ Each format also has a `line_aa` test with its own 64x64 reference PNG. `line_aa
 Each new primitive has a 32x32 PNG reference and its own GoogleTest in every pixel-format suite. Shared reference pixels are stored once by Git when identical. Additional tests cover empty rectangles, clipping, zero/negative radii, triangle winding and blending over existing color.
 
 The memory display and PNG helper are test-only. Production display backends are not implemented yet.
+
+## Acceptance and performance
+
+Every pixel-format suite has two additional headless GoogleTests:
+
+- `acceptance`: one 192x144 reference image (`test/<format>/acceptance.png`) with all 12 primitives arranged in a 4x3 grid of 48x48 tiles. RGB uses green, yellow and red; grayscale uses white. The entire buffer is dirtied before clear. Reference images are generated independently from the renderer using geometric masks and 8x8 coverage, then compared pixel by pixel.
+- `performance`: each of the 12 public drawing functions is called for approximately one second on a 64x64 MemoryDisplay. Fixed geometry and alternating native black/white colors are used; allocation, initial clear, printing and PNG handling are outside the timed interval. Counts include loop and timer overhead; batching reduces timer overhead for cheap operations. There are no machine-dependent minimum performance thresholds.
+
+Acceptance tiles, left to right:
+
+| Row | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| 1 | clear (black tile) | set_pixel | line | line_aa |
+| 2 | rect | fill_rect | circle | circle_aa |
+| 3 | fill_circle | fill_circle_aa | triangle | fill_triangle |
+
+Run all acceptance tests or print the performance results with a Release build:
+
+```sh
+ctest --test-dir build -C Release -R acceptance --output-on-failure
+ctest --test-dir build -C Release -R performance -V -j 1
+```
+
+All seven performance tests take about 84 seconds in total (12 seconds per format). Run serially for comparable measurements. Results describe the host CPU and test MemoryDisplay, not hardware display throughput. CI prints the performance output for each platform.

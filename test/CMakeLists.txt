@@ -15,6 +15,8 @@ add_executable(test_rasta
     BPP1/fill_circle_aa.cpp
     BPP1/triangle.cpp
     BPP1/fill_triangle.cpp
+    BPP1/acceptance.cpp
+    BPP1/performance.cpp
     BPP2/set_pixel.cpp
     BPP2/line.cpp
     BPP2/line_aa.cpp
@@ -27,6 +29,8 @@ add_executable(test_rasta
     BPP2/fill_circle_aa.cpp
     BPP2/triangle.cpp
     BPP2/fill_triangle.cpp
+    BPP2/acceptance.cpp
+    BPP2/performance.cpp
     BPP4/set_pixel.cpp
     BPP4/line.cpp
     BPP4/line_aa.cpp
@@ -39,6 +43,8 @@ add_executable(test_rasta
     BPP4/fill_circle_aa.cpp
     BPP4/triangle.cpp
     BPP4/fill_triangle.cpp
+    BPP4/acceptance.cpp
+    BPP4/performance.cpp
     BPP8/set_pixel.cpp
     BPP8/line.cpp
     BPP8/line_aa.cpp
@@ -51,6 +57,8 @@ add_executable(test_rasta
     BPP8/fill_circle_aa.cpp
     BPP8/triangle.cpp
     BPP8/fill_triangle.cpp
+    BPP8/acceptance.cpp
+    BPP8/performance.cpp
     RGB565/set_pixel.cpp
     RGB565/line.cpp
     RGB565/line_aa.cpp
@@ -63,6 +71,8 @@ add_executable(test_rasta
     RGB565/fill_circle_aa.cpp
     RGB565/triangle.cpp
     RGB565/fill_triangle.cpp
+    RGB565/acceptance.cpp
+    RGB565/performance.cpp
     RGB888/set_pixel.cpp
     RGB888/line.cpp
     RGB888/line_aa.cpp
@@ -75,6 +85,8 @@ add_executable(test_rasta
     RGB888/fill_circle_aa.cpp
     RGB888/triangle.cpp
     RGB888/fill_triangle.cpp
+    RGB888/acceptance.cpp
+    RGB888/performance.cpp
     RGBA8888/set_pixel.cpp
     RGBA8888/line.cpp
     RGBA8888/line_aa.cpp
@@ -87,6 +99,8 @@ add_executable(test_rasta
     RGBA8888/fill_circle_aa.cpp
     RGBA8888/triangle.cpp
     RGBA8888/fill_triangle.cpp
+    RGBA8888/acceptance.cpp
+    RGBA8888/performance.cpp
 )
 target_include_directories(test_rasta PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(test_rasta PRIVATE cxx_std_17)
