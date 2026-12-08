@@ -190,32 +190,42 @@ link_wasi_local()
     binary="$1"
     shift
     log="$BUILD/link-${binary##*/}.log"
-    scratch=$(mktemp -d "${TMPDIR:-/tmp}/rasta-link.XXXXXX")
-    if (
-        set -e
-        # Copy to real local storage, using short paths without spaces.
-        n=0
-        for object in "$@"; do
-            n=$((n + 1))
-            cp "$object" "$scratch/$n.o" || exit 1
-            if [ ! -s "$scratch/$n.o" ]; then
-                echo "Empty object: $object" >&2
-                exit 1
-            fi
-        done
-        cd "$scratch" || exit 1
-        # Always record the actual driver/linker invocation for diagnosis.
-        "$CXX" -v ./*.o $LINK_FLAGS -o result.wasm > "$log" 2>&1 || exit 1
-        [ -s result.wasm ] || exit 1
-        cp result.wasm "$binary.tmp" || exit 1
-        mv "$binary.tmp" "$binary" || exit 1
-    ); then
-        rm -rf "$scratch"
+    cd "$ROOT" || return 1
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/rasta-link.XXXXXX") || return 1
+
+    # Stage objects using short local paths.
+    n=0
+    for object in "$@"; do
+        n=$((n + 1))
+        if ! cp "$object" "$scratch/$n.o" || [ ! -s "$scratch/$n.o" ]; then
+            echo "Cannot stage object: $object" >&2
+            rm -rf "$scratch"
+            return 1
+        fi
+    done
+
+    # Do not rely on subshell isolation: a-Shell can share the cwd.
+    cd "$scratch" || return 1
+    link_status=0
+    "$CXX" -v ./*.o $LINK_FLAGS -o result.wasm > "$log" 2>&1 || link_status=$?
+
+    # Restore a valid cwd BEFORE removing the temporary directory,
+    # even when the linker fails.
+    cd "$ROOT" || return 1
+    if [ "$link_status" -eq 0 ] && [ -s "$scratch/result.wasm" ]; then
+        cp "$scratch/result.wasm" "$binary.tmp" || link_status=1
+        if [ "$link_status" -eq 0 ]; then
+            mv "$binary.tmp" "$binary" || link_status=1
+        fi
     else
+        link_status=1
+    fi
+
+    rm -rf "$scratch"
+    if [ "$link_status" -ne 0 ]; then
         echo "WASI linker failed. Diagnostic log: $log"
         if [ -f "$log" ]; then cat "$log"; fi
-        rm -rf "$scratch"
-        return 1
+        return "$link_status"
     fi
 }
 
