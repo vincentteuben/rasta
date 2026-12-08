@@ -16,11 +16,13 @@ echo "RASTA - $TARGET"
 case "$TARGET" in
     *wasm*)
         BINARY="$BUILD/tests.wasm"
-        GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0 -DGTEST_HAS_STREAM_REDIRECTION=0 -DGTEST_HAS_POSIX_RE=0 -DGTEST_HAS_FILE_SYSTEM=0 -fno-exceptions"
+        GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0 -DGTEST_HAS_STREAM_REDIRECTION=0 -DGTEST_HAS_POSIX_RE=0 -DGTEST_HAS_FILE_SYSTEM=0 -fno-exceptions -D_WASI_EMULATED_SIGNAL"
+        LINK_FLAGS="-lwasi-emulated-signal"
         ;;
     *)
         BINARY="$BUILD/tests"
         GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0"
+        LINK_FLAGS=""
         ;;
 esac
 
@@ -70,7 +72,7 @@ echo "Building GoogleTest and all tests (C++17)"
 
 cd "$ROOT"
 "$CXX" -O3 -std=c++17 $GTEST_FLAGS -Iinclude -Itest -I"$G/include" -I"$P" -I"$Z" \
-    test/*/*.cpp test/*.cpp "$BUILD"/obj/*.o -o "$BINARY"
+    test/*/*.cpp test/*.cpp "$BUILD"/obj/*.o $LINK_FLAGS -o "$BINARY"
 
 run_tests()
 {
