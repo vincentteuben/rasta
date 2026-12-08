@@ -119,6 +119,21 @@ All public coordinates and radii are integers. Colors use the native display for
 
 Rectangles, circles and nondegenerate filled triangles clip to the display. Triangle outlines and degenerate triangles use the existing line behavior (display owns clipping). Non-AA operations replace pixels, including native RGBA. AA operations share the existing 8x8 coverage and native-channel/straight-alpha blending. Circle AA samples only boundary pixels; large-shape and embedded hardware performance are not yet benchmarked.
 
+## Text Interface
+
+```cpp
+#include "rasta.h"
+#include "system_font.h"
+
+gfx.text(10, 10, "Hello RASTA!", 0xFFFF, font_system, 2); // RGB565
+int width = gfx.text_width("Hello RASTA!", font_system, 2);
+int height = gfx.text_height(font_system, 2);
+```
+
+The optional original TISNATOS system font was hand-drawn by Vincent Teuben and contributed to RASTA in December 2026. Its 95 printable ASCII glyphs use an 8-pixel-high, 448-pixel-wide, 1-bit atlas and a 95-byte advance table: exactly 543 bytes of raw font data. It is not linked unless included by an application. AVR stores the arrays in PROGMEM.
+
+`Font` is a read-only descriptor for tightly packed MSB-first 1/2/4/8-bit alpha masks, either one proportional glyph row (cell_width = 0) or a grid of fixed cells with optional proportional advances. The caller owns the font data and its lifetime. Set flash = true on AVR only for PROGMEM data and widths. Transparent background, integer scaling, clipping, native channel blending and straight-alpha RGBA source-over are supported without allocation or floating-point math. Unsupported characters fall back to '?' when present; CR is ignored and LF begins a new line. `text_width` measures the maximum line advance; `text_height` returns the single-line height. Invalid fonts or nonpositive scales are ignored; measurements saturate at INT_MAX.
+
 ## Tests
 
 Each format has a separate GoogleTest suite and a 3x3 PNG reference in `test/<format>/set_pixel.png`. The RGB888 reference is unchanged. The shared memory display starts at zero (transparent black for RGBA8888, black otherwise). The comparison helper decodes the native buffer to RGBA and compares every pixel, including alpha. RGB565 expands channels by bit replication; grayscale scales linearly to 0..255.
@@ -135,7 +150,7 @@ The memory display and PNG helper are test-only. Production display backends are
 
 Every pixel-format suite has two additional headless GoogleTests:
 
-- `acceptance`: a 512x512 crown logo (`test/<format>/acceptance.png`), drawn using only `clear`, `fill_triangle` and `fill_circle_aa`, plus the original 192x144 all-primitive grid (`test/<format>/primitive_grid.png`) covering all 12 primitives. The crown body is tessellated into triangles and the three colored jewels use native colors (luminance-quantized on grayscale displays). Its reference is independently computed from the polygon and circle coverage; the grid references are unchanged. Both are compared pixel by pixel.
+- `acceptance`: a 512x512 crown logo (`test/<format>/acceptance.png`), drawn using `clear`, `fill_triangle` and `fill_circle_aa`, with the original system-font RASTA wordmark in the free lower-left area using `text`, plus the original 192x144 all-primitive grid (`test/<format>/primitive_grid.png`) covering all 12 primitives. The crown body is tessellated into triangles and the three colored jewels use native colors (luminance-quantized on grayscale displays). Its reference is independently computed from the polygon and circle coverage; the grid references are unchanged. Both are compared pixel by pixel.
 - `performance`: each of the 12 public drawing functions is called for approximately one second on a 64x64 MemoryDisplay. Fixed geometry and alternating native black/white colors are used; allocation, initial clear, printing and PNG handling are outside the timed interval. Counts include loop and timer overhead; batching reduces timer overhead for cheap operations. There are no machine-dependent minimum performance thresholds.
 
 Original primitive-grid tiles, left to right:
@@ -152,6 +167,8 @@ Run all acceptance tests or print the performance results with a Release build:
 ctest --test-dir build -C Release -R acceptance --output-on-failure
 ctest --test-dir build -C Release -R performance -V -j 1
 ```
+
+The seven text PNG tests exercise the complete printable ASCII range, scaling, clipping, line breaks and fallback. Shared text edge tests cover metrics, invalid input, multi-row atlases, all mask depths and all target formats. Embedded Unity tests additionally exercise the system font and metrics on the 12x12 RGBA framebuffer, including AVR flash reads. The original 12-operation benchmark is unchanged.
 
 All seven performance tests take about 84 seconds in total (12 seconds per format). Run serially for comparable measurements. Results describe the host CPU and test MemoryDisplay, not hardware display throughput. CI prints the performance output for each platform.
 

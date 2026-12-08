@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 #include "rasta.h"
+#include "system_font.h"
 #include "memory_display.h"
 #include "compare_png.h"
 
@@ -141,6 +142,8 @@ inline void crown_acceptance(Display::PixelFormat format, const char* reference)
     Rasta gfx(display);
     gfx.clear(crown_color(format, 0x000000));
     draw_crown(gfx, format);
+    // Same 512x512 crown; add the original system font in the free lower-left area.
+    gfx.text(20, 426, "RASTA", crown_color(format, 0x000000), font_system, 7);
     EXPECT_FALSE(display.invalid);
     EXPECT_TRUE(compare_png(display, reference));
 }

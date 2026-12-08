@@ -1,5 +1,6 @@
 #include "../../esp32_benchmark.h"
 #include <unity.h>
+#include "../../text_smoke.h"
 
 using F = Display::PixelFormat;
 void test_BPP1() { TEST_ASSERT_TRUE(benchmark_format(F::BPP1, "BPP1", 0, 1)); }
@@ -22,6 +23,7 @@ void setup()
     RUN_TEST(test_RGB565);
     RUN_TEST(test_RGB888);
     RUN_TEST(test_RGBA8888);
+    RUN_TEST(test_text_smoke);
     UNITY_END();
 }
 

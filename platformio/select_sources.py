@@ -8,6 +8,7 @@ if "test" in env["BUILD_TYPE"]:
         sources += [
             "+<test/*/*.cpp>",
             "+<test/primitive_edges.cpp>",
+            "+<test/text_edges.cpp>",
             "+<test/vendor/stb_png.c>",
         ]
     env.Replace(SRC_FILTER=sources)

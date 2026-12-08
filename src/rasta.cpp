@@ -1,6 +1,10 @@
 #include "rasta.h"
 #include <stdlib.h>
 #include <math.h>
+#include <limits.h>
+#ifdef __AVR__
+#include <avr/pgmspace.h>
+#endif
 
 namespace
 {
@@ -37,11 +41,13 @@ void Rasta::line(int x1, int y1, int x2, int y2, uint32_t color)
 
 namespace
 {
+template <unsigned Range = 64>
 uint32_t mix(uint32_t dst, uint32_t src, unsigned coverage)
 {
-    return (dst * (64 - coverage) + src * coverage + 32) / 64;
+    return (dst * (Range - coverage) + src * coverage + Range / 2) / Range;
 }
 
+template <unsigned Range = 64>
 uint32_t blend(Display::PixelFormat pf, uint32_t dst, uint32_t src, unsigned coverage)
 {
     using F = Display::PixelFormat;
@@ -53,32 +59,32 @@ uint32_t blend(Display::PixelFormat pf, uint32_t dst, uint32_t src, unsigned cov
         case F::BPP8:
         {
             const uint32_t mask = (1u << unsigned(pf)) - 1;
-            return mix(dst & mask, src & mask, coverage);
+            return mix<Range>(dst & mask, src & mask, coverage);
         }
         case F::RGB565:
-            return (mix((dst >> 11) & 31, (src >> 11) & 31, coverage) << 11)
-                 | (mix((dst >> 5) & 63, (src >> 5) & 63, coverage) << 5)
-                 | mix(dst & 31, src & 31, coverage);
+            return (mix<Range>((dst >> 11) & 31, (src >> 11) & 31, coverage) << 11)
+                 | (mix<Range>((dst >> 5) & 63, (src >> 5) & 63, coverage) << 5)
+                 | mix<Range>(dst & 31, src & 31, coverage);
         case F::RGB888:
-            return (mix((dst >> 16) & 255, (src >> 16) & 255, coverage) << 16)
-                 | (mix((dst >> 8) & 255, (src >> 8) & 255, coverage) << 8)
-                 | mix(dst & 255, src & 255, coverage);
+            return (mix<Range>((dst >> 16) & 255, (src >> 16) & 255, coverage) << 16)
+                 | (mix<Range>((dst >> 8) & 255, (src >> 8) & 255, coverage) << 8)
+                 | mix<Range>(dst & 255, src & 255, coverage);
         case F::RGBA8888:
         {
             // Opaque colors need only coverage mixing, not alpha division.
             if ((src & 255) == 255 && (dst & 255) == 255)
-                return (mix((dst >> 24) & 255, (src >> 24) & 255, coverage) << 24)
-                     | (mix((dst >> 16) & 255, (src >> 16) & 255, coverage) << 16)
-                     | (mix((dst >> 8) & 255, (src >> 8) & 255, coverage) << 8)
+                return (mix<Range>((dst >> 24) & 255, (src >> 24) & 255, coverage) << 24)
+                     | (mix<Range>((dst >> 16) & 255, (src >> 16) & 255, coverage) << 16)
+                     | (mix<Range>((dst >> 8) & 255, (src >> 8) & 255, coverage) << 8)
                      | 255;
 
             // Straight-alpha source-over; coverage modulates source alpha.
             const uint32_t sa = (src & 255) * coverage;
             if (!sa) return dst;
             const uint32_t sw = sa * 255;
-            const uint32_t dw = (dst & 255) * (64 * 255 - sa);
+            const uint32_t dw = (dst & 255) * (Range * 255u - sa);
             const uint32_t total = sw + dw;
-            uint32_t result = (total + 8160) / 16320;
+            uint32_t result = (total + Range * 255u / 2) / (Range * 255u);
             for (unsigned shift = 8; shift <= 24; shift += 8)
             {
                 const uint32_t channel = (((src >> shift) & 255) * sw
@@ -322,4 +328,133 @@ void Rasta::fill_triangle(int x1, int y1, int x2, int y2, int x3, int y3, uint32
                 display_.set_pixel(x, y, color);
         }
     }
+}
+
+namespace
+{
+uint8_t font_byte(const Font& font, const uint8_t* p)
+{
+#ifdef __AVR__
+    if (font.flash) return pgm_read_byte(p);
+#else
+    (void)font;
+#endif
+    return *p;
+}
+
+bool valid_font(const Font& font)
+{
+    if (!font.data || !font.count || !font.height || !font.atlas_width ||
+        font.atlas_height < font.height || unsigned(font.first) + font.count > 256u)
+        return false;
+    if (font.bpp != 1 && font.bpp != 2 && font.bpp != 4 && font.bpp != 8)
+        return false;
+    const uint64_t bits = uint64_t(font.atlas_width) * font.atlas_height * font.bpp;
+    if (bits > UINT32_MAX || (bits + 7) / 8 > font.data_size) return false;
+    if (!font.cell_width && !font.widths) return false;
+    if (font.cell_width && (font.atlas_width / font.cell_width == 0 ||
+        uint32_t(font.atlas_width / font.cell_width) * (font.atlas_height / font.height) < font.count))
+        return false;
+    return true;
+}
+
+struct Glyph
+{
+    uint32_t x, y;
+    unsigned width, advance;
+};
+
+bool glyph(const Font& font, uint8_t ch, Glyph& g)
+{
+    if (ch < font.first || unsigned(ch - font.first) >= font.count)
+        ch = '?';
+    if (ch < font.first || unsigned(ch - font.first) >= font.count) return false;
+    const unsigned index = ch - font.first;
+    g.advance = font.widths ? font_byte(font, font.widths + index) : font.cell_width;
+    if (font.cell_width)
+    {
+        const unsigned columns = font.atlas_width / font.cell_width;
+        g.x = uint32_t(index % columns) * font.cell_width;
+        g.y = uint32_t(index / columns) * font.height;
+        g.width = font.cell_width;
+    }
+    else
+    {
+        g.x = g.y = 0;
+        for (unsigned i = 0; i < index; ++i)
+            g.x += font_byte(font, font.widths + i);
+        g.width = g.advance;
+    }
+    return g.x + g.width <= font.atlas_width && g.y + font.height <= font.atlas_height;
+}
+}
+
+void Rasta::text(int x, int y, const char* str, uint32_t color,
+                 const Font& font, int scale)
+{
+    if (!str || scale <= 0 || !valid_font(font)) return;
+    const Coord width = display_.get_resolution_x(), height = display_.get_resolution_y();
+    Coord pen_x = x, pen_y = y;
+    const unsigned mask = (1u << font.bpp) - 1;
+    const bool opaque = display_.get_pixel_format() != Display::PixelFormat::RGBA8888 ||
+                        (color & 255) == 255;
+    for (; *str; ++str)
+    {
+        if (*str == '\r') continue;
+        if (*str == '\n') { pen_x = x; pen_y += Coord(font.height) * scale; continue; }
+        Glyph g;
+        if (!glyph(font, uint8_t(*str), g)) continue;
+        if (pen_x < width && pen_y < height && pen_x + Coord(g.width) * scale > 0 &&
+            pen_y + Coord(font.height) * scale > 0)
+        {
+            for (unsigned sy = 0; sy < font.height; ++sy)
+            {
+                const Coord top = maximum<Coord>(0, pen_y + Coord(sy) * scale);
+                const Coord bottom = minimum(height, pen_y + Coord(sy + 1u) * scale);
+                if (top >= bottom) continue;
+                for (unsigned sx = 0; sx < g.width; ++sx)
+                {
+                    const Coord left = maximum<Coord>(0, pen_x + Coord(sx) * scale);
+                    const Coord right = minimum(width, pen_x + Coord(sx + 1u) * scale);
+                    if (left >= right) continue;
+                    const uint32_t bit = ((g.y + sy) * font.atlas_width + g.x + sx) * font.bpp;
+                    const unsigned sample = (font_byte(font, font.data + bit / 8) >>
+                        (8 - font.bpp - bit % 8)) & mask;
+                    if (!sample) continue;
+                    if (sample == mask && opaque)
+                        display_.fill_rect(int(left), int(top), int(right - left), int(bottom - top), color);
+                    else
+                    {
+                        const unsigned alpha = sample * (255u / mask);
+                        for (Coord yy = top; yy < bottom; ++yy)
+                            for (Coord xx = left; xx < right; ++xx)
+                                display_.set_pixel(int(xx), int(yy), blend<255>(display_.get_pixel_format(),
+                                    display_.get_pixel(int(xx), int(yy)), color, alpha));
+                    }
+                }
+            }
+        }
+        pen_x += Coord(g.advance) * scale;
+    }
+}
+
+int Rasta::text_width(const char* str, const Font& font, int scale) const
+{
+    if (!str || scale <= 0 || !valid_font(font)) return 0;
+    Coord width = 0, line = 0;
+    for (; *str; ++str)
+    {
+        if (*str == '\r') continue;
+        if (*str == '\n') { width = maximum(width, line); line = 0; continue; }
+        Glyph g;
+        if (glyph(font, uint8_t(*str), g)) line += Coord(g.advance) * scale;
+        if (line >= INT_MAX) return INT_MAX;
+    }
+    return int(maximum(width, line));
+}
+
+int Rasta::text_height(const Font& font, int scale) const
+{
+    if (scale <= 0 || !valid_font(font)) return 0;
+    return int(minimum<Coord>(INT_MAX, Coord(font.height) * scale));
 }
