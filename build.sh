@@ -18,12 +18,14 @@ case "$TARGET" in
         BINARY="$BUILD/tests.wasm"
         GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0 -DGTEST_HAS_STREAM_REDIRECTION=0 -DGTEST_HAS_POSIX_RE=0 -DGTEST_HAS_FILE_SYSTEM=0 -fno-exceptions -D_WASI_EMULATED_SIGNAL"
         LINK_FLAGS="-lwasi-emulated-signal"
+        PNG_BACKEND=stb
         COMPILE_FLAGS="-Wno-unused-command-line-argument"
         ;;
     *)
         BINARY="$BUILD/tests"
         GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0"
         LINK_FLAGS=""
+        PNG_BACKEND=libpng
         COMPILE_FLAGS=""
         ;;
 esac
@@ -45,8 +47,6 @@ fetch()
     fi
 }
 
-fetch zlib-1.3.1 https://github.com/madler/zlib/archive/refs/tags/v1.3.1.tar.gz
-fetch libpng-1.6.59 https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.59.tar.gz
 fetch googletest-1.17.0 https://github.com/google/googletest/archive/refs/tags/v1.17.0.tar.gz
 
 Z="$DEPS/zlib-1.3.1"
@@ -60,10 +60,35 @@ mkdir -p "$OBJ/zlib" "$OBJ/png" "$OBJ/gtest" "$OBJ/rasta" "$OBJ/test"
 
 Z_SOURCES="adler32 compress crc32 deflate infback inffast inflate inftrees trees uncompr zutil"
 P_SOURCES="png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil pngset pngtrans pngwio pngwrite pngwtran pngwutil"
+if [ "$PNG_BACKEND" = stb ]; then
+    STB="$DEPS/stb"
+    mkdir -p "$STB" "$OBJ/stb"
+    if [ ! -s "$STB/stb_image.h" ]; then
+        curl -fL --retry 2 https://raw.githubusercontent.com/nothings/stb/013ac3beddff3dbffafd5177e7972067cd2b5083/stb_image.h -o "$STB/stb_image.h.tmp"
+        mv "$STB/stb_image.h.tmp" "$STB/stb_image.h"
+    fi
+    if [ ! -f "$STB/stb_png.c" ]; then
+        printf '%s\n' '#define STB_IMAGE_IMPLEMENTATION' '#define STBI_ONLY_PNG' '#define STBI_NO_SIMD' '#define STBI_NO_THREAD_LOCALS' '#include "stb_image.h"' > "$STB/stb_png.c"
+    fi
+    Z_SOURCES=""
+    P_SOURCES=""
+    PNG_FLAGS="-DRASTA_TEST_STB_PNG"
+    PNG_INCLUDE="$STB"
+    Z_INCLUDE="$STB"
+    PNG_STEPS="stb_png"
+else
+    fetch zlib-1.3.1 https://github.com/madler/zlib/archive/refs/tags/v1.3.1.tar.gz
+    fetch libpng-1.6.59 https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.59.tar.gz
+    PNG_FLAGS=""
+    PNG_INCLUDE="$P"
+    Z_INCLUDE="$Z"
+    PNG_STEPS=""
+fi
+
 G_SOURCES="gtest-assertion-result gtest-death-test gtest-filepath gtest-matchers gtest-port gtest-printers gtest-test-part gtest-typed-test gtest gtest_main"
 
 cd "$ROOT"
-set -- $Z_SOURCES $P_SOURCES $G_SOURCES src/*.cpp test/*/*.cpp test/*.cpp
+set -- $Z_SOURCES $P_SOURCES $PNG_STEPS $G_SOURCES src/*.cpp test/*/*.cpp test/*.cpp
 TOTAL=$#
 STEP=0
 set --
@@ -99,7 +124,12 @@ compile()
     mv "$object.tmp" "$object"
 }
 
-echo "Building zlib + libpng"
+if [ "$PNG_BACKEND" = stb ]; then
+    echo "Building PNG decoder (stb_image / WASI)"
+    compile "$OBJ/stb/stb_png.o" "$STB/stb_png.c" "$CC" -O2 $COMPILE_FLAGS -I"$STB"
+    set -- "$@" "$OBJ/stb/stb_png.o"
+else
+    echo "Building zlib + libpng"
 if [ ! -f "$P/pnglibconf.h" ]; then
     cp "$P/scripts/pnglibconf.h.prebuilt" "$P/pnglibconf.h"
 fi
@@ -111,6 +141,8 @@ for name in $P_SOURCES; do
     compile "$OBJ/png/$name.o" "$P/$name.c" "$CC" -O2 $COMPILE_FLAGS -DZ_SOLO -I"$Z" -I"$P"
     set -- "$@" "$OBJ/png/$name.o"
 done
+
+fi
 
 echo "Building RASTA (C++11, -O3)"
 for file in src/*.cpp; do
@@ -134,7 +166,7 @@ for file in test/*/*.cpp test/*.cpp; do
     mkdir -p "$(dirname "$output")"
     compile "$output" "$ROOT/$file" "$CXX" -O3 -std=c++17 \
         $COMPILE_FLAGS $GTEST_FLAGS -I"$ROOT/include" -I"$ROOT/test" \
-        -I"$G/include" -I"$P" -I"$Z"
+        -I"$G/include" $PNG_FLAGS -I"$PNG_INCLUDE" -I"$Z_INCLUDE"
     set -- "$@" "$output"
 done
 
