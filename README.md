@@ -50,7 +50,7 @@ Alternatively, run the Unity-wrapped benchmark suites on a connected board:
 pio test -e esp32s3 -v
 ```
 
-GitHub Actions runs all native correctness and performance tests on Windows, Linux and macOS, builds the standalone benchmark and Unity test firmware for all four ESP32 environments, and checks CMake. Embedded measurements require physical boards; CI does not simulate or claim embedded FPS.
+GitHub Actions runs all native correctness and performance tests on Windows, Linux and macOS, builds the standalone benchmark and Unity test firmware for all four ESP32 environments, and checks both CMake and the independent Clang shell build on Linux. Embedded measurements require physical boards; CI does not simulate or claim embedded FPS.
 
 ### iPad / a-Shell (or native Clang without PlatformIO)
 
