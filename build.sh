@@ -18,11 +18,13 @@ case "$TARGET" in
         BINARY="$BUILD/tests.wasm"
         GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0 -DGTEST_HAS_STREAM_REDIRECTION=0 -DGTEST_HAS_POSIX_RE=0 -DGTEST_HAS_FILE_SYSTEM=0 -fno-exceptions -D_WASI_EMULATED_SIGNAL"
         LINK_FLAGS="-lwasi-emulated-signal"
+        COMPILE_FLAGS="-Wno-unused-command-line-argument"
         ;;
     *)
         BINARY="$BUILD/tests"
         GTEST_FLAGS="-DGTEST_HAS_PTHREAD=0"
         LINK_FLAGS=""
+        COMPILE_FLAGS=""
         ;;
 esac
 
@@ -38,6 +40,8 @@ fetch()
         fi
         touch "$DEPS/$name/.ready"
         rm -f "$DEPS/$name.tar.gz"
+    else
+        echo "Using cached $name"
     fi
 }
 
@@ -49,30 +53,94 @@ Z="$DEPS/zlib-1.3.1"
 P="$DEPS/libpng-1.6.59"
 G="$DEPS/googletest-1.17.0/googletest"
 
-echo "Building zlib + libpng"
-cp "$P/scripts/pnglibconf.h.prebuilt" "$P/pnglibconf.h"
-cd "$BUILD/obj"
-"$CC" -O2 -DZ_SOLO -I"$Z" -c \
-    "$Z/adler32.c" "$Z/compress.c" "$Z/crc32.c" "$Z/deflate.c" \
-    "$Z/infback.c" "$Z/inffast.c" "$Z/inflate.c" "$Z/inftrees.c" \
-    "$Z/trees.c" "$Z/uncompr.c" "$Z/zutil.c"
-"$CC" -O2 -DZ_SOLO -I"$Z" -I"$P" -c \
-    "$P/png.c" "$P/pngerror.c" "$P/pngget.c" "$P/pngmem.c" \
-    "$P/pngpread.c" "$P/pngread.c" "$P/pngrio.c" "$P/pngrtran.c" \
-    "$P/pngrutil.c" "$P/pngset.c" "$P/pngtrans.c" "$P/pngwio.c" \
-    "$P/pngwrite.c" "$P/pngwtran.c" "$P/pngwutil.c"
+# Separate object directories prevent basename collisions and stale objects
+# from the previous build script from entering the linker.
+OBJ="$BUILD/obj/$TARGET"
+mkdir -p "$OBJ/zlib" "$OBJ/png" "$OBJ/gtest" "$OBJ/rasta" "$OBJ/test"
 
-echo "Building RASTA (C++11)"
-"$CXX" -O3 -std=c++11 -I"$ROOT/include" -c "$ROOT/src/rasta.cpp" -o rasta.o
-
-echo "Building GoogleTest and all tests (C++17)"
-# GTEST_FLAGS is intentionally word-split into individual compiler flags.
-"$CXX" -O2 -std=c++17 $GTEST_FLAGS -I"$G" -I"$G/include" \
-    -c "$G/src/gtest-all.cc" "$G/src/gtest_main.cc"
+Z_SOURCES="adler32 compress crc32 deflate infback inffast inflate inftrees trees uncompr zutil"
+P_SOURCES="png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil pngset pngtrans pngwio pngwrite pngwtran pngwutil"
+G_SOURCES="gtest-assertion-result gtest-death-test gtest-filepath gtest-matchers gtest-port gtest-printers gtest-test-part gtest-typed-test gtest gtest_main"
 
 cd "$ROOT"
-"$CXX" -O3 -std=c++17 $GTEST_FLAGS -Iinclude -Itest -I"$G/include" -I"$P" -I"$Z" \
-    test/*/*.cpp test/*.cpp "$BUILD"/obj/*.o $LINK_FLAGS -o "$BINARY"
+set -- $Z_SOURCES $P_SOURCES $G_SOURCES src/*.cpp test/*/*.cpp test/*.cpp
+TOTAL=$#
+STEP=0
+set --
+
+# Reuse successful compilations. Rebuild when this script, the source,
+# or a project header changes. Downloaded dependencies are pinned.
+compile()
+{
+    object="$1"
+    source="$2"
+    shift 2
+    STEP=$((STEP + 1))
+    rebuild=0
+    if [ ! -f "$object" ] || [ "$source" -nt "$object" ] ||
+       [ "$ROOT/build.sh" -nt "$object" ]; then
+        rebuild=1
+    fi
+    case "$source" in
+        "$ROOT"/src/*|"$ROOT"/test/*)
+            for header in "$ROOT"/include/*.h "$ROOT"/test/*.h; do
+                if [ "$header" -nt "$object" ]; then rebuild=1; fi
+            done
+            ;;
+    esac
+    if [ "$rebuild" -eq 0 ]; then
+        printf '[%3d/%3d] CACHED %s\n' "$STEP" "$TOTAL" "${source#"$ROOT/"}"
+        return
+    fi
+    printf '[%3d/%3d] CC     %s\n' "$STEP" "$TOTAL" "${source#"$ROOT/"}"
+    # Compile into a temporary object: an interrupted build cannot cache
+    # a partially written object file.
+    "$@" -c "$source" -o "$object.tmp"
+    mv "$object.tmp" "$object"
+}
+
+echo "Building zlib + libpng"
+if [ ! -f "$P/pnglibconf.h" ]; then
+    cp "$P/scripts/pnglibconf.h.prebuilt" "$P/pnglibconf.h"
+fi
+for name in $Z_SOURCES; do
+    compile "$OBJ/zlib/$name.o" "$Z/$name.c" "$CC" -O2 $COMPILE_FLAGS -DZ_SOLO -I"$Z"
+    set -- "$@" "$OBJ/zlib/$name.o"
+done
+for name in $P_SOURCES; do
+    compile "$OBJ/png/$name.o" "$P/$name.c" "$CC" -O2 $COMPILE_FLAGS -DZ_SOLO -I"$Z" -I"$P"
+    set -- "$@" "$OBJ/png/$name.o"
+done
+
+echo "Building RASTA (C++11, -O3)"
+for file in src/*.cpp; do
+    output="$OBJ/rasta/${file##*/}.o"
+    compile "$output" "$ROOT/$file" "$CXX" -O3 -std=c++11 $COMPILE_FLAGS -I"$ROOT/include"
+    set -- "$@" "$output"
+done
+
+echo "Building GoogleTest (C++17, -O0)"
+# Compile individual translation units rather than gtest-all.cc.
+# Only the test framework is unoptimized, not RASTA or the benchmark code.
+for name in $G_SOURCES; do
+    compile "$OBJ/gtest/$name.o" "$G/src/$name.cc" "$CXX" -O0 -std=c++17 \
+        $COMPILE_FLAGS $GTEST_FLAGS -I"$G" -I"$G/include"
+    set -- "$@" "$OBJ/gtest/$name.o"
+done
+
+echo "Building tests (C++17, -O3)"
+for file in test/*/*.cpp test/*.cpp; do
+    output="$OBJ/$file.o"
+    mkdir -p "$(dirname "$output")"
+    compile "$output" "$ROOT/$file" "$CXX" -O3 -std=c++17 \
+        $COMPILE_FLAGS $GTEST_FLAGS -I"$ROOT/include" -I"$ROOT/test" \
+        -I"$G/include" -I"$P" -I"$Z"
+    set -- "$@" "$output"
+done
+
+echo "Linking $BINARY"
+"$CXX" "$@" $LINK_FLAGS -o "$BINARY"
+echo "Build complete"
 
 run_tests()
 {

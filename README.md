@@ -93,3 +93,7 @@ ctest --test-dir build -C Release -R performance -V -j 1
 ```
 
 All seven performance tests take about 84 seconds in total (12 seconds per format). Run serially for comparable measurements. Results describe the host CPU and test MemoryDisplay, not hardware display throughput. CI prints the performance output for each platform.
+
+### Shell build progress
+
+`sh build.sh` prints a numbered progress line for each translation unit and caches completed objects. GoogleTest is built as separate source files at `-O0` to reduce compile time; RASTA and the benchmark code retain `-O3`. The WASI compile-only commands suppress the unused linker-input warning category (a-Shell injects `-lunwind`); other warnings remain enabled. To force a clean rebuild, run `rm -rf build/shell/obj` and then `sh build.sh`.
