@@ -20,10 +20,7 @@ public:
     uint32_t get_pixel(int x, int y) const override
     {
         if (x < 0 || y < 0 || x >= get_resolution_x() || y >= get_resolution_y())
-            gfx.text(0, 0, "RASTA", 0xFFFFFF, font_system);
-    std::printf("Text: %d x %d pixels\n", gfx.text_width("RASTA", font_system),
-                gfx.text_height(font_system));
-    return 0;
+            return 0;
         const auto* p = buffer_ + (y * get_resolution_x() + x) * 3;
         return (uint32_t(p[0]) << 16) | (uint32_t(p[1]) << 8) | p[2];
     }
@@ -58,5 +55,8 @@ int main()
     gfx.fill_circle_aa(1, 1, 1, 0xFFFFFF);
     gfx.triangle(0, 0, 2, 0, 1, 2, 0xFFFFFF);
     gfx.fill_triangle(0, 0, 2, 0, 1, 2, 0xFFFFFF);
+    gfx.text(0, 0, "RASTA", 0xFFFFFF, font_system);
+    std::printf("Text: %d x %d pixels\n", gfx.text_width("RASTA", font_system),
+                gfx.text_height(font_system));
     return 0;
 }
