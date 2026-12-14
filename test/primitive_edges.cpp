@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include "rasta.h"
 #include "memory_display.h"
+#include <cmath>
+#include <algorithm>
 
 TEST(Primitives, clear_overwrites_and_empty_rectangles)
 {
@@ -120,4 +122,52 @@ TEST(Primitives, hardware_acceleration_interface)
     EXPECT_EQ(0xFFFFFFFFu, display.get_pixel(2, 1));
     EXPECT_EQ(0xABCDEF12u, display.get_pixel(1, 1));
     EXPECT_FALSE(display.invalid);
+}
+
+TEST(Primitives, integer_aa_matches_reference_samples)
+{
+    // Black/white RGB888 turns exact coverage into a directly testable byte.
+    MemoryDisplay d(41,39,Display::PixelFormat::RGB888);
+    Rasta gfx(d);
+    for(int r=1;r<=16;++r)for(int filled=0;filled<2;++filled)
+    {
+        const int cx=r%3?20:2,cy=r%2?18:37;
+        gfx.clear(0);
+        if(filled)gfx.fill_circle_aa(cx,cy,r,0xffffff);
+        else gfx.circle_aa(cx,cy,r,0xffffff);
+        const double outer=filled?r:r+.5,inner=filled?0:r-.5;
+        for(int y=0;y<39;++y)for(int x=0;x<41;++x)
+        {
+            unsigned n=0;
+            if(std::abs(x-cx)<=r+(!filled)&&std::abs(y-cy)<=r+(!filled))
+                for(int sy=0;sy<8;++sy)for(int sx=0;sx<8;++sx)
+                {
+                    double dx=x-cx+(2*sx-7)/16.0,dy=y-cy+(2*sy-7)/16.0;
+                    double q=dx*dx+dy*dy;
+                    n+=q>=inner*inner&&q<=outer*outer;
+                }
+            EXPECT_EQ(((255*n+32)/64)*0x010101u,d.get_pixel(x,y));
+        }
+    }
+    for(int i=0;i<30;++i)
+    {
+        int x1=i%5-2,y1=i%7-3,x2=20+i%19,y2=(i*17)%42-2;
+        gfx.clear(0);gfx.line_aa(x1,y1,x2,y2,0xffffff);
+        double dx=x2-x1,dy=y2-y1,len=dx*dx+dy*dy;
+        bool steep=std::abs(dy)>std::abs(dx);
+        for(int y=0;y<39;++y)for(int x=0;x<41;++x)
+        {
+            unsigned n=0;int major=steep?y:x;
+            if(major>=std::min(steep?y1:x1,steep?y2:x2)&&major<=std::max(steep?y1:x1,steep?y2:x2))
+                for(int sy=0;sy<8;++sy)for(int sx=0;sx<8;++sx)
+                {
+                    double px=x-x1+(2*sx-7)/16.0,py=y-y1+(2*sy-7)/16.0;
+                    double t=len?std::max(0.,std::min(1.,(px*dx+py*dy)/len)):0.;
+                    double ex=px-t*dx,ey=py-t*dy;
+                    n+=ex*ex+ey*ey<=.25;
+                }
+            EXPECT_EQ(((255*n+32)/64)*0x010101u,d.get_pixel(x,y));
+        }
+    }
+    EXPECT_FALSE(d.invalid);
 }

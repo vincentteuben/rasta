@@ -129,16 +129,59 @@ void Rasta::line_aa(int x1, int y1, int x2, int y2, uint32_t color)
             if (cross * cross > 1.5625 * length2) continue;
 
             unsigned coverage = 0;
-            for (int sy = 0; sy < 8; ++sy)
-                for (int sx = 0; sx < 8; ++sx)
+            // Keep the 8x8 sample grid exactly. In sixteenth-pixel units
+            // the squared radius is 64. Use bounded integer dot/cross tests
+            // instead of 64 floating-point projections and divisions.
+            // Large coordinates/segments retain the original reference path.
+            if (dx <= 512 && fabs(dy) <= 512)
+            {
+                const int32_t vx = int32_t(dx), vy = int32_t(dy);
+                const int32_t len = vx*vx + vy*vy;
+                const int32_t px0 = int32_t((double(x)-x1)*16)-7;
+                const int32_t py0 = int32_t((double(y)-y1)*16)-7;
+                for (int sy = 0; sy < 8; ++sy)
                 {
-                    const double px = double(x) - x1 + (2 * sx - 7) / 16.0;
-                    const double py = double(y) - y1 + (2 * sy - 7) / 16.0;
-                    const double t = length2 ? maximum(0.0, minimum(1.0,
-                        (px * dx + py * dy) / length2)) : 0.0;
-                    const double ex = px - t * dx, ey = py - t * dy;
-                    if (ex * ex + ey * ey <= 0.25) ++coverage;
+                    const int32_t py = py0+2*sy;
+                    int32_t dot = px0*vx+py*vy;
+                    int32_t c = px0*vy-py*vx;
+                    for (int sx = 0; sx < 8; ++sx, dot+=2*vx, c+=2*vy)
+                    {
+                        const int32_t px = px0+2*sx;
+                        if (dot <= 0 || !len)
+                            coverage += px*px+py*py <= 64;
+                        else if (dot >= 16*len)
+                        {
+                            const int32_t ex=px-16*vx, ey=py-16*vy;
+                            coverage += ex*ex+ey*ey <= 64;
+                        }
+                        else
+                        {
+                            // Interior: distance² = cross² / length².
+                            const int32_t lhs=c*c, rhs=64*len;
+                            if (lhs<rhs) ++coverage;
+                            else if (lhs==rhs)
+                            {
+                                // Preserve the reference's FP boundary tie.
+                                const double fx=px/16.0, fy=py/16.0;
+                                const double t=(fx*dx+fy*dy)/length2;
+                                const double ex=fx-t*dx, ey=fy-t*dy;
+                                coverage += ex*ex+ey*ey<=0.25;
+                            }
+                        }
+                    }
                 }
+            }
+            else
+                for (int sy = 0; sy < 8; ++sy)
+                    for (int sx = 0; sx < 8; ++sx)
+                    {
+                        const double px = double(x) - x1 + (2 * sx - 7) / 16.0;
+                        const double py = double(y) - y1 + (2 * sy - 7) / 16.0;
+                        const double t = length2 ? maximum(0.0, minimum(1.0,
+                            (px * dx + py * dy) / length2)) : 0.0;
+                        const double ex = px - t * dx, ey = py - t * dy;
+                        if (ex * ex + ey * ey <= 0.25) ++coverage;
+                    }
             if (!coverage) continue;
             const int tx = steep ? y : x, ty = steep ? x : y;
             const auto dst = display_.get_pixel(tx, ty);
@@ -198,6 +241,48 @@ void draw_circle(Display& display, int cx, int cy, int r, uint32_t color,
     const Coord x1 = minimum<Coord>(Coord(display.get_resolution_x()) - 1, Coord(cx) + extent);
     const Coord y1 = minimum<Coord>(Coord(display.get_resolution_y()) - 1, Coord(cy) + extent);
 
+    // Exact 1/16-pixel circle samples fit in signed 32-bit arithmetic
+    // for ordinary embedded radii. All half-pixel bounds are integral too.
+    if (r <= 1024)
+    {
+        const int32_t outer16=16*r+(filled?0:8);
+        const int32_t inner16=filled?0:16*r-8;
+        const int32_t out2=outer16*outer16, in2=inner16*inner16;
+        for (Coord y=y0; y<=y1; ++y)
+        {
+            const int32_t dy=int32_t(y-cy)*16, ay=dy<0?-dy:dy;
+            const int32_t ny=maximum<int32_t>(0,ay-8), fy=ay+8;
+            const int32_t near_y=ny*ny, far_y=fy*fy, d2y=dy*dy;
+            for (Coord x=x0; x<=x1; ++x)
+            {
+                const int32_t dx=int32_t(x-cx)*16, ax=dx<0?-dx:dx;
+                if (!aa)
+                {
+                    const int32_t d2=dx*dx+d2y;
+                    if(d2>=in2 && d2<=out2)display.set_pixel(int(x),int(y),color);
+                    continue;
+                }
+                const int32_t nx=maximum<int32_t>(0,ax-8), fx=ax+8;
+                const int32_t nearest=nx*nx+near_y, farthest=fx*fx+far_y;
+                if(nearest>out2 || farthest<in2)continue;
+                unsigned coverage=0;
+                if(nearest>=in2 && farthest<=out2)coverage=64;
+                else
+                    for(int sy=0;sy<8;++sy)
+                    {
+                        const int32_t py=dy+2*sy-7, py2=py*py;
+                        for(int sx=0;sx<8;++sx)
+                        {
+                            const int32_t px=dx+2*sx-7;
+                            const int32_t d2=px*px+py2;
+                            coverage+=d2>=in2 && d2<=out2;
+                        }
+                    }
+                covered_pixel(display,int(x),int(y),color,coverage);
+            }
+        }
+        return;
+    }
     for (Coord y = y0; y <= y1; ++y)
     {
         const double dy = double(y) - cy;
@@ -316,6 +401,30 @@ void Rasta::fill_triangle(int x1, int y1, int x2, int y2, int x3, int y3, uint32
     const int top = maximum(0, minimum(y1, minimum(y2, y3)));
     const int right = minimum(display_.get_resolution_x() - 1, maximum(x1, maximum(x2, x3)));
     const int bottom = minimum(display_.get_resolution_y() - 1, maximum(y1, maximum(y2, y3)));
+    // Integer incremental edges and one horizontal span per scanline.
+    // The bound guarantees that signed 32-bit products/sums cannot overflow.
+    if(x1>=-8192&&x1<=8192&&x2>=-8192&&x2<=8192&&x3>=-8192&&x3<=8192&&
+       y1>=-8192&&y1<=8192&&y2>=-8192&&y2<=8192&&y3>=-8192&&y3<=8192&&left<=right&&top<=bottom)
+    {
+        const int32_t sign=area>0?1:-1;
+        const int32_t ax=sign*(y1-y2), bx=sign*(y2-y3), cx=sign*(y3-y1);
+        const int32_t ay=sign*(x2-x1), by=sign*(x3-x2), cy=sign*(x1-x3);
+        int32_t ar=ay*(top-y1)+ax*(left-x1);
+        int32_t br=by*(top-y2)+bx*(left-x2);
+        int32_t cr=cy*(top-y3)+cx*(left-x3);
+        for(int y=top;y<=bottom;++y,ar+=ay,br+=by,cr+=cy)
+        {
+            int32_t a=ar,b=br,c=cr;
+            int first=-1,last=-1;
+            for(int x=left;x<=right;++x,a+=ax,b+=bx,c+=cx)
+            {
+                if(a>=0&&b>=0&&c>=0){if(first<0)first=x;last=x;}
+                else if(first>=0)break;
+            }
+            if(first>=0)display_.fill_span(first,y,last-first+1,color);
+        }
+        return;
+    }
     for (int y = top; y <= bottom; ++y)
     {
         for (int x = left; x <= right; ++x)
